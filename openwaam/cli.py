@@ -36,8 +36,9 @@ STAGES = {
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="openwaam", description=__doc__)
-    ap.add_argument("command", choices=sorted(STAGES) + ["materials", "cases", "robots"],
-                    help="run = every stage enabled in the case file; plan = toolpath + robot only; "
+    ap.add_argument("command", choices=sorted(STAGES) + ["cosim", "materials", "cases", "robots"],
+                    help="cosim = robot (PyBullet) and melt-pool solver coupled both ways; "
+                         "run = every stage enabled in the case file; plan = toolpath + robot only; "
                          "thermal / distortion = part-scale models; meltpool = single-bead CFD")
     ap.add_argument("case", nargs="?", help="case file (YAML) or the name of a built-in case; "
                                             "with 'cases <name>' the case file is printed")
@@ -69,6 +70,13 @@ def main(argv=None):
     if not a.case:
         ap.error("a case file is required")
     case = load_case(resolve_case(a.case))
+    if a.command == "cosim":
+        from .pipeline import run_cosim
+        out = a.out or f"out/{case.get('name', 'cosim')}"
+        run_cosim(case, out, verbose=not a.quiet)
+        if not a.quiet:
+            print(f"\nresults written to {out}/")
+        return 0
     if a.command == "meltpool":
         case.setdefault("meltpool", {})["enabled"] = True
         case = {k: v for k, v in case.items() if k != "part"}

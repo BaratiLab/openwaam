@@ -228,24 +228,13 @@ class MeltPoolSim:
             self._domain_feed = process.volume_rate * sym
             self._drop_volume = 4.0 / 3.0 * np.pi * self.droplet_radius ** 3 * sym
         self.T_drop = material.T_liquidus + cfg.droplet_superheat
-        if cfg.transfer != "none":
-            dh = float(material.enthalpy(self.T_drop) - material.enthalpy(cfg.T_ambient))
-            self.P_droplets = material.rho * process.volume_rate * dh
-        else:
-            self.P_droplets = 0.0
         self.volume_fed = 0.0
         self.volume_recycled = 0.0
-        self.P_surface = max(process.power - self.P_droplets, 0.0)
-        if cfg.two_d:
-            self._q0 = self.P_surface / (np.sqrt(2 * np.pi) * cfg.sigma_q * cfg.slab_width)
-        else:
-            self._q0 = self.P_surface / (2 * np.pi * cfg.sigma_q ** 2)
-        self._p_arc = MU0 * process.current ** 2 / (4 * np.pi ** 2 * cfg.sigma_j ** 2)
-        if cfg.transfer == "surface":
-            # droplet impact momentum, applied as an extra pressure on the pool
-            self._p_arc += (material.rho * process.volume_rate * cfg.droplet_speed
-                            / (2 * np.pi * cfg.sigma_p ** 2))
-        self._lor = MU0 * process.current ** 2 / (4 * np.pi ** 2)
+        # hooks for an external driver (robot co-simulation): torch position in
+        # domain coordinates and arc on/off; None means "follow the config"
+        self.torch_override = None
+        self.arc_override = None
+        self.set_arc(process.current)
         self._fill()
 
     # ------------------------------------------------------------------ BCs
@@ -273,14 +262,63 @@ class MeltPoolSim:
         w[0] = w[1]; w[-1] = w[-2]; w[:, 0] = w[:, 1]; w[:, -1] = w[:, -2]
 
     # --------------------------------------------------------------- helpers
+    def set_arc(self, current, voltage=None):
+        """Set the instantaneous arc current (and voltage). Heat flux, arc
+        pressure and Lorentz force follow; the wire feed does not change."""
+        cfg, material, process = self.cfg, self.mat, self.proc
+        self.current = float(current)
+        self.voltage = float(process.voltage if voltage is None else voltage)
+        power = process.efficiency * self.voltage * self.current
+        if cfg.transfer != "none":
+            dh = float(material.enthalpy(self.T_drop) - material.enthalpy(cfg.T_ambient))
+            self.P_droplets = material.rho * process.volume_rate * dh
+        else:
+            self.P_droplets = 0.0
+        self.P_surface = max(power - self.P_droplets, 0.0)
+        if cfg.two_d:
+            self._q0 = self.P_surface / (np.sqrt(2 * np.pi) * cfg.sigma_q * cfg.slab_width)
+        else:
+            self._q0 = self.P_surface / (2 * np.pi * cfg.sigma_q ** 2)
+        self._p_arc = MU0 * self.current ** 2 / (4 * np.pi ** 2 * cfg.sigma_j ** 2)
+        self._lor = MU0 * self.current ** 2 / (4 * np.pi ** 2)
+        if cfg.transfer == "surface":
+            # droplet impact momentum, applied as an extra pressure on the pool
+            self._p_arc += (material.rho * process.volume_rate * cfg.droplet_speed
+                            / (2 * np.pi * cfg.sigma_p ** 2))
+
+    @property
+    def arc_force(self):
+        """Total force the arc and the metal transfer put on the pool, N. The
+        torch feels the same force in the opposite direction."""
+        return self._p_arc * 2 * np.pi * self.cfg.sigma_p ** 2
+
     def torch_position(self, t=None):
+        if self.torch_override is not None:
+            return float(self.torch_override[0]), float(self.torch_override[1])
         t = self.t if t is None else t
         tt = min(t, self.cfg.arc_on_time)
         return self.cfg.torch_x0 + self.proc.travel_speed * tt, self.cfg.torch_y0
 
     @property
     def arc_on(self):
+        if self.arc_override is not None:
+            return bool(self.arc_override)
         return self.t < self.cfg.arc_on_time
+
+    def surface_height(self, x, y, radius=None):
+        """Height of the metal surface above the bottom of the domain, averaged
+        over a disc under the wire (what the arc 'sees')."""
+        h = self.cfg.h
+        r = radius if radius is not None else self.transfer_radius
+        a = self.interior(self.alpha)
+        i0, i1 = max(int((x - r) / h), 0), min(int((x + r) / h) + 1, self.nx)
+        if self.cfg.two_d:
+            j0, j1 = 0, 1
+        else:
+            j0, j1 = max(int((y - r) / h), 0), min(int((y + r) / h) + 1, self.ny)
+        if i1 <= i0 or j1 <= j0:
+            return self.cfg.substrate_thickness
+        return float(a[i0:i1, j0:j1, :].sum(axis=2).mean() * h)
 
     def stable_dt(self):
         cfg, m = self.cfg, self.mat

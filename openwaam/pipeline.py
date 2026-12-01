@@ -99,6 +99,40 @@ def run_meltpool(case: dict, outdir: Path, verbose=True):
     return sim, res
 
 
+def run_cosim(case: dict, outdir="out", verbose=True) -> dict:
+    """Robot and melt-pool solver advanced together, coupled both ways
+    (case keys: material, process, meltpool, cosim)."""
+    from .cosim import CouplingConfig, RobotMeltPoolCoSim
+    from .meltpool import MeltPoolConfig
+    outdir = Path(outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+    mat = get_material(case.get("material", "ER70S-6"))
+    proc = Process(**case.get("process", {}))
+    mp = dict(case.get("meltpool", {}))
+    mp.pop("enabled", None)
+    t_end = mp.pop("time", None)
+    frames = mp.pop("frames", 12)
+    cc = dict(case.get("cosim", {}))
+    length = cc.pop("length", 0.012)
+    amp = cc.pop("weave_amplitude", 0.0)
+    freq = cc.pop("weave_frequency", 0.0)
+    arm = cc.pop("arm", "abb_irb2600")
+    pos = cc.pop("part_position", (1.0, 0.0, 0.35))
+    cs = RobotMeltPoolCoSim(mat, proc, _cfg(MeltPoolConfig, mp), length=length, weave_amplitude=amp,
+                            weave_frequency=freq, arm=arm, part_frame=translate(*pos),
+                            coupling=_cfg(CouplingConfig, cc))
+    t0 = time.time()
+    try:
+        res = cs.run(t_end=t_end, frames=frames, outdir=outdir, verbose=verbose)
+        cs.save(res, outdir)
+    finally:
+        cs.close()
+    report = dict(name=case.get("name", "cosim"), material=mat.name, summary=res.summary,
+                  wall_time=time.time() - t0)
+    (outdir / "report.json").write_text(json.dumps(_jsonable(report), indent=2))
+    return report
+
+
 def run_case(case: dict, outdir="out", stages=("meltpool", "plan", "thermal", "distortion"),
              verbose=True) -> dict:
     """Run the requested stages and write figures, VTK files, robot programs
@@ -167,7 +201,8 @@ def run_case(case: dict, outdir="out", stages=("meltpool", "plan", "thermal", "d
             from .robot.bullet import BulletCell
             t0 = time.time()
             cell = BulletCell(arm, part_frame=frame, plate_size=tuple(rcfg.get("plate_size", (0.30, 0.20, 0.012))))
-            traj, stats = cell.execute(planned, bead.width, tp.layer_height)
+            traj, stats = cell.execute(planned, bead.width, tp.layer_height,
+                                       dynamics=rcfg.get("dynamics", "ideal"))
             report["pybullet"] = dict(stats.as_dict(), wall_time=time.time() - t0)
             recorder = CellRecorder(cell, traj)
             cell_frames = frame_times(traj, rcfg.get("frames", 40), case.get("thermal", {}).get("final_cooling", 60.0))

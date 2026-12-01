@@ -22,6 +22,12 @@
 | IRB 2600 wrist-centre position at the zero pose | robot | matches the catalogue link lengths |
 | Torch driven through an existing bead in PyBullet | robot | contact with the deposit reported |
 | Wall executed in PyBullet | robot | no contact; tool-tip error under 0.5 mm while welding |
+| Link masses in the URDF | robot | sum to the catalogue 272 kg; all inertia tensors positive definite |
+| Flexible arm at rest | robot | holds position to 0.01 mm; gearbox wind-up equals torque / stiffness |
+| Deflection compensation off | robot | tool tip sags by 0.1 to 3 mm, as an uncompensated elastic arm does |
+| 2 mm, 3 Hz weave through the flexible drive | robot | amplitude within 20 %, error under 1 mm (test bounds) |
+| Two-way co-simulation, tool starts too high | coupling | current starts low, controller lowers the arm, CTWD error shrinks |
+| Uncoupled reference | coupling | current constant, tool tip equals command |
 
 ## Not validated: treat as qualitative until you check them
 
@@ -51,11 +57,17 @@
 - **Inherent strain.** The default is a physically motivated starting value.
   Distortion magnitudes are only as good as its calibration.
 - **Robot dynamics.** The IRB 2600 kinematics, joint ranges and speeds are
-  those of the ROS-Industrial model. Its link masses, inertias, joint damping
-  and torque limits are estimates added here, and the controller is a generic
-  position-velocity motor, not the manufacturer's. Tracking error (0.09 mm
-  in the wall example) and joint torques (18 % of the assumed limit) show
-  the method working, not what the real arm would do.
+  those of the ROS-Industrial model. Link inertias are integrated from the
+  meshes at one uniform density. Gearbox stiffness, rotor inertia, friction,
+  servo gains and torque limits are typical values for this class of arm.
+  See `docs/robot_dynamics.md` for what would have to be measured.
+- **Arc self-regulation.** The current responds to CTWD with a constant
+  slope (-4 A/mm by default). The real slope depends on wire, gas and power
+  source, and the arc length and heat distribution also change with CTWD,
+  which the model ignores.
+- **Two-way coupling as a whole.** The loop behaves as it should
+  qualitatively. There is no experimental comparison of the current trace or
+  of the bead laid by a weaving torch.
 - **Robot presets.** `ur10e` uses the manufacturer's published DH table.
   `generic_6r` is not a model of any product. The exported RAPID and G-code
   have not been run on a controller.

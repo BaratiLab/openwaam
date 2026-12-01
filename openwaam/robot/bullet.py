@@ -49,6 +49,123 @@ def _quat_from_matrix(R):
 
 
 @dataclass
+class DriveModel:
+    """Actuator model of the six axes: an elastic gearbox between each motor
+    and its link, motor-side friction, and a cascaded servo that only sees
+    the motor encoder.
+
+            motor (rotor inertia, friction) --[ stiffness, damping ]-- link (PyBullet)
+
+    Defaults are typical figures for cycloidal (RV) reducers and servo motors
+    on a 12-20 kg, 1.65 m arm. They are NOT manufacturer data; identify them
+    on your robot if the numbers matter.
+    """
+    stiffness: tuple = (6.0e5, 6.0e5, 3.5e5, 6.0e4, 4.0e4, 2.0e4)     # N m / rad, gear torsional stiffness
+    damping_ratio: float = 0.05                                       # of the motor/gear mode
+    rotor_inertia: tuple = (8.0, 8.0, 4.0, 0.6, 0.4, 0.15)            # kg m2, reflected to the joint
+    coulomb: tuple = (40.0, 40.0, 25.0, 6.0, 4.0, 2.0)                # N m
+    viscous: tuple = (60.0, 60.0, 30.0, 6.0, 4.0, 2.0)                # N m s / rad
+    kp: float = 40.0                # position loop gain, 1/s
+    velocity_bandwidth: float = 190.0   # rad/s, velocity loop (acts on the rotor inertia)
+    ki_ratio: float = 20.0          # velocity-loop integral gain = ki_ratio * kv
+    feedforward: bool = True        # rigid-body inverse dynamics + friction
+    deflection_compensation: bool = True   # command the motor ahead by torque / stiffness
+    time_step: float = 5.0e-4       # physics step, s
+
+
+class FlexibleJointController:
+    """Steps the arm with the DriveModel. Use reset() then step() per physics tick."""
+
+    def __init__(self, cell: "BulletCell", drive: DriveModel | None = None):
+        self.cell, self.p, self._c = cell, cell.p, cell._c
+        self.d = d = drive or DriveModel()
+        n = cell.arm.n
+        self.K = np.array(d.stiffness[:n], dtype=float)
+        self.Jm = np.array(d.rotor_inertia[:n], dtype=float)
+        self.D = 2.0 * d.damping_ratio * np.sqrt(self.K * self.Jm)
+        self.fc = np.array(d.coulomb[:n], dtype=float)
+        self.fv = np.array(d.viscous[:n], dtype=float)
+        self.kv = self.Jm * d.velocity_bandwidth
+        self.ki = d.ki_ratio * self.kv
+        self.tau_max = np.where(cell.arm.effort > 0, cell.arm.effort, 1e4)
+        self.dt = d.time_step
+        self.p.setTimeStep(self.dt, **self._c)
+        # switch off PyBullet's built-in joint motors: torques come from the gear springs
+        self.p.setJointMotorControlArray(cell.robot, cell.joint_idx, self.p.VELOCITY_CONTROL,
+                                         forces=[0.0] * n, **self._c)
+        for j in cell.joint_idx:
+            self.p.changeDynamics(cell.robot, j, linearDamping=0.0, angularDamping=0.0,
+                                  jointDamping=0.0, **self._c)
+        self.external_force = None      # (link index, force vector in world), applied every step
+        self.reset(cell.joints()[0])
+
+    def inverse_dynamics(self, q, qd, qdd):
+        return np.array(self.p.calculateInverseDynamics(self.cell.robot, list(map(float, q)),
+                                                        list(map(float, qd)), list(map(float, qdd)),
+                                                        **self._c))
+
+    def reset(self, q):
+        """Start at rest at q, with the gear springs pre-loaded against gravity."""
+        q = np.asarray(q, dtype=float)
+        self.cell.set_joints(q)
+        z = np.zeros_like(q)
+        g = self.inverse_dynamics(q, z, z)
+        self.theta = q + g / self.K          # motor angle
+        self.omega = z.copy()                # motor speed
+        # gravity is carried by the feedforward when it is on, else by the integrator
+        self.integ = z.copy() if self.d.feedforward else g.copy()
+        self.tau_ff = g.copy()
+        self.q_ref, self.qd_ref = q.copy(), z.copy()
+        self._defl = g / self.K if (self.d.feedforward and self.d.deflection_compensation) else 0.0
+        self.tau_motor = g.copy()
+        self.tau_link = g.copy()
+        self.peak_motor = np.abs(g)
+        self.saturated = False
+
+    def set_reference(self, q_ref, qd_ref, qdd_ref):
+        """Call at the servo's reference rate (it may be slower than step())."""
+        self.q_ref = np.asarray(q_ref, dtype=float)
+        self.qd_ref = np.asarray(qd_ref, dtype=float)
+        if self.d.feedforward:
+            rigid = self.inverse_dynamics(self.q_ref, self.qd_ref, qdd_ref)
+            fric = self.fc * np.tanh(self.qd_ref / 0.01) + self.fv * self.qd_ref
+            self.tau_ff = rigid + fric + self.Jm * np.asarray(qdd_ref, dtype=float)
+            self._defl = rigid / self.K if self.d.deflection_compensation else 0.0
+        else:
+            self.tau_ff = np.zeros_like(self.q_ref)
+            self._defl = 0.0
+
+    def step(self):
+        p, c, cell = self.p, self._c, self.cell
+        st = p.getJointStates(cell.robot, cell.joint_idx, **c)
+        q = np.array([x[0] for x in st])
+        qd = np.array([x[1] for x in st])
+        # servo: position loop -> velocity loop, on the motor encoder
+        th_ref = self.q_ref + self._defl
+        v_cmd = self.qd_ref + self.d.kp * (th_ref - self.theta)
+        ev = v_cmd - self.omega
+        tau = self.kv * ev + self.integ + (self.tau_ff if self.d.feedforward else 0.0)
+        sat = np.abs(tau) > self.tau_max
+        tau = np.clip(tau, -self.tau_max, self.tau_max)
+        self.integ += np.where(sat, 0.0, self.ki * ev * self.dt)       # anti-windup
+        self.saturated = self.saturated or bool(sat.any())
+        # gearbox
+        tau_link = self.K * (self.theta - q) + self.D * (self.omega - qd)
+        fric = self.fc * np.tanh(self.omega / 0.01) + self.fv * self.omega
+        self.omega += self.dt * (tau - tau_link - fric) / self.Jm
+        self.theta += self.dt * self.omega
+        p.setJointMotorControlArray(cell.robot, cell.joint_idx, p.TORQUE_CONTROL,
+                                    forces=tau_link.tolist(), **c)
+        if self.external_force is not None:
+            link, f = self.external_force
+            pos = p.getLinkState(cell.robot, link, **c)[4]
+            p.applyExternalForce(cell.robot, link, list(map(float, f)), pos, p.WORLD_FRAME, **c)
+        p.stepSimulation(**c)
+        self.tau_motor, self.tau_link = tau, tau_link
+        np.maximum(self.peak_motor, np.abs(tau), out=self.peak_motor)
+
+
+@dataclass
 class Chunk:
     """One piece of deposited bead: a box in part coordinates."""
     centre: np.ndarray
@@ -69,6 +186,8 @@ class ExecutionStats:
     torque_limit: list = field(default_factory=list)
     peak_torque_fraction: float = 0.0
     sim_steps: int = 0
+    dynamics: str = "ideal"
+    torque_saturated: bool = False
     collisions: list = field(default_factory=list)
     ignored_pairs: list = field(default_factory=list)
 
@@ -269,16 +388,26 @@ class BulletCell:
 
     # ------------------------------------------------------------ dynamics
     def execute(self, traj: Trajectory, bead_width=None, layer_height=None, kp=0.3, kd=1.0,
-                dwell_settle=0.5, check_every=1) -> tuple[Trajectory, ExecutionStats]:
+                dwell_settle=0.5, check_every=1, dynamics="ideal",
+                drive: DriveModel | None = None) -> tuple[Trajectory, ExecutionStats]:
         """Run the joint trajectory through the motors and return the motion
         the arm actually performed, with tracking and collision statistics.
+
+        dynamics="ideal": PyBullet's built-in position motors on rigid joints.
+        dynamics="flexible": elastic gearboxes, motor friction and a cascaded
+        servo on the motor encoder (see DriveModel).
 
         Long stand-stills (interpass dwells) are simulated for dwell_settle
         seconds and then skipped; the clock still advances by the full dwell.
         """
+        if dynamics == "flexible":
+            return self._execute_flexible(traj, bead_width, layer_height, dwell_settle, drive)
+        if dynamics != "ideal":
+            raise ValueError("dynamics must be 'ideal' or 'flexible'")
         if traj.q is None:
             raise ValueError("trajectory has no joint solution; run plan_robot_motion first")
         p, c = self.p, self._c
+        p.setTimeStep(self.dt, **c)
         if bead_width is not None:
             self.plan_deposit(traj, bead_width, layer_height)
         N = len(traj.t)
@@ -340,6 +469,78 @@ class BulletCell:
         out = Trajectory(t=traj.t.copy(), pos=tcp, arc=traj.arc.copy(), layer=traj.layer.copy(),
                          q=q_act, reachable=traj.reachable, info=dict(traj.info))
         out.info.update(executed_by="pybullet", max_tcp_error=stats.max_tcp_error,
+                        max_tcp_error_arc_on=stats.max_tcp_error_arc_on)
+        return out, stats
+
+    def _execute_flexible(self, traj, bead_width, layer_height, dwell_settle, drive):
+        if traj.q is None:
+            raise ValueError("trajectory has no joint solution; run plan_robot_motion first")
+        p, c = self.p, self._c
+        if bead_width is not None:
+            self.plan_deposit(traj, bead_width, layer_height)
+        ctl = FlexibleJointController(self, drive)
+        N = len(traj.t)
+        Q = traj.q
+        ctl.reset(Q[0])
+        q_act = np.zeros_like(Q)
+        tcp = np.zeros((N, 3))
+        q_act[0] = Q[0]
+        tcp[0] = self.to_part(self.tcp_world())
+        stats = ExecutionStats(torque_limit=ctl.tau_max.tolist(), dynamics="flexible",
+                               ignored_pairs=[list(x) for x in self.ignored_pairs])
+        seen = set()
+        steps = 0
+        # joint velocity and acceleration of the reference, by finite differences
+        tt = traj.t
+        Qd = np.zeros_like(Q)
+        dtv = np.diff(tt)
+        ok = dtv > 0
+        Qd[:-1][ok] = (np.diff(Q, axis=0)[ok]) / dtv[ok, None]
+        for i in range(N - 1):
+            dti = tt[i + 1] - tt[i]
+            if dti <= 0:
+                q_act[i + 1], tcp[i + 1] = q_act[i], tcp[i]
+                continue
+            still = np.allclose(Q[i + 1], Q[i])
+            sim_t = min(dti, dwell_settle) if still else dti
+            n = max(1, int(round(sim_t / ctl.dt)))
+            qd = Qd[i]
+            qdd = (Qd[i + 1] - Qd[i]) / dti if i + 1 < N - 1 else np.zeros(self.arm.n)
+            qdd = np.clip(qdd, -20.0, 20.0)
+            for k in range(1, n + 1):
+                s = 1.0 if still else k / n
+                if k == 1 or k % 4 == 0:
+                    ctl.set_reference(Q[i] + s * (Q[i + 1] - Q[i]), qd, qdd)
+                else:
+                    ctl.q_ref = Q[i] + s * (Q[i + 1] - Q[i])
+                ctl.step()
+            steps += n
+            q_act[i + 1] = self.joints()[0]
+            tcp[i + 1] = self.to_part(self.tcp_world())
+            if self.chunks:
+                self.deposit_until(tt[i + 1])
+            for cp in p.getContactPoints(bodyA=self.robot, **c):
+                if cp[8] < -1e-4 or cp[9] > 1.0:
+                    pair = self._pair(cp)
+                    if pair not in seen:
+                        seen.add(pair)
+                        stats.collisions.append(dict(t=float(tt[i + 1]), link=pair[0], other=pair[1],
+                                                     depth=float(-cp[8]), force=float(cp[9]),
+                                                     layer=int(traj.layer[i + 1])))
+        err = np.linalg.norm(tcp - traj.pos, axis=1)
+        arc = np.r_[traj.arc[:-1], False] | np.r_[False, traj.arc[:-1]]
+        stats.max_tcp_error = float(err.max())
+        stats.rms_tcp_error = float(np.sqrt((err ** 2).mean()))
+        stats.max_tcp_error_arc_on = float(err[arc].max()) if arc.any() else 0.0
+        stats.max_joint_error_deg = float(np.degrees(np.abs(q_act - Q).max()))
+        stats.peak_torque = ctl.peak_motor.tolist()
+        stats.peak_torque_fraction = float((ctl.peak_motor / ctl.tau_max).max())
+        stats.torque_saturated = ctl.saturated
+        stats.sim_steps = steps
+        p.setTimeStep(self.dt, **c)
+        out = Trajectory(t=tt.copy(), pos=tcp, arc=traj.arc.copy(), layer=traj.layer.copy(),
+                         q=q_act, reachable=traj.reachable, info=dict(traj.info))
+        out.info.update(executed_by="pybullet (flexible joints)", max_tcp_error=stats.max_tcp_error,
                         max_tcp_error_arc_on=stats.max_tcp_error_arc_on)
         return out, stats
 

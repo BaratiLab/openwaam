@@ -15,7 +15,7 @@ package.
 Pure Python on NumPy, SciPy and Numba, with an optional PyBullet robot cell.
 No external solver needed. MIT licence. Website: https://baratilab.github.io/openwaam/
 
-> **Status: research code, version 0.2.** The numerics are verified against
+> **Status: research code, version 0.3.** The numerics are verified against
 > analytic solutions (see [docs/validation.md](docs/validation.md)). Nothing
 > has been validated against experiments yet. Read that page before trusting
 > a number.
@@ -70,6 +70,27 @@ code is used for in welding and WAAM studies, at the scale of one bead.
   collision geometry behind the torch; frames render headless
 - ABB RAPID, G-code and joint-trajectory export
 
+**Robot and fluid solver coupled both ways** (`openwaam cosim`)
+
+- the arm and the melt-pool solver advance together and exchange data every
+  fluid time step
+- robot to process: the executed tool-tip motion positions the arc; tool
+  height sets the contact-tip-to-work distance (CTWD)
+- process to robot: the pool surface the fluid solver computes closes the
+  CTWD, CTWD changes the arc current, and a through-the-arc height
+  controller moves the arm; the arc reaction force loads the torch
+- physical arm model: link inertias integrated from the meshes, elastic
+  gearboxes, motor friction, cascaded servo on the motor encoder
+  (see [docs/robot_dynamics.md](docs/robot_dynamics.md) for what it contains
+  and what still stands in the way)
+
+![Signals exchanged between the arm and the fluid solver](docs/images/cosim_signals.png)
+
+*A weaving bead (2 mm, 3 Hz) laid by the simulated IRB 2600 while the fluid
+solver runs. The pool surface under the wire sets the CTWD and the current;
+the height controller lowers the arm until the CTWD reaches its 15 mm
+set-point.*
+
 ## Install
 
     git clone https://github.com/BaratiLab/openwaam
@@ -77,7 +98,7 @@ code is used for in welding and WAAM studies, at the scale of one bead.
     pip install .              # core
     pip install ".[bullet]"    # + PyBullet robot cell
     pip install -e ".[all]"    # development: editable, tests, build tools
-    pytest -q                  # 27 verification tests, under a minute
+    pytest -q                  # 34 verification tests, about a minute
 
 Python 3.10 or newer. The first run compiles the kernels (about 20 s, cached).
 PyBullet has no binary wheels for some Python versions and then builds from
@@ -85,7 +106,7 @@ source, which takes several minutes and needs a C++ compiler.
 
 ## Use
 
-Everything is driven by a case file. Six cases ship with the package and can
+Everything is driven by a case file. Seven cases ship with the package and can
 be run by name:
 
     openwaam cases                          # list them
@@ -97,6 +118,7 @@ be run by name:
     openwaam run        wall                    # plan + thermal + distortion
     openwaam run        wall_irb2600_pybullet   # IRB 2600 in PyBullet + thermal + distortion
     openwaam run        calibrated_wall         # melt pool calibrates the bead first
+    openwaam cosim      cosim_weave_bead        # robot <-> melt pool, two-way, ~5 min
     openwaam run        my_wall.yaml -o out/my_wall
 
 Results go to `out/<name>/`: figures (PNG, GIFs of the melt pool and the robot
@@ -109,6 +131,7 @@ To put the robot in PyBullet, set `engine: pybullet` in the case:
 robot:
   arm: abb_irb2600
   engine: pybullet
+  dynamics: flexible                  # ideal | flexible
   part_position: [1.0, -0.06, 0.35]   # part origin in the robot base frame, m
 ```
 
@@ -144,6 +167,8 @@ See `examples/python_api.py` for the robot and thermal side, and
     site/                          project website (GitHub Pages)
     docs/theory.md                 equations and modelling choices
     docs/validation.md             what is verified, what is not
+    docs/robot_dynamics.md         robot model levels, barriers, two-way coupling
+    tools/build_irb2600_urdf.py    link inertias from the meshes
     examples/                      Python API example
     tests/                         analytic verification
 
@@ -156,8 +181,10 @@ See `examples/python_api.py` for the robot and thermal side, and
   penetration is under-predicted. See the validation page.
 - Distortion needs a calibrated inherent strain to be quantitative.
 - Material data are representative values. Replace them with your own.
-- Robot kinematics are the published model. Link masses, inertias and torque
-  limits are estimates, so tracking error and torques are indicative.
+- Robot kinematics are the published model. Link inertias come from the mesh
+  geometry at uniform density; gearbox stiffness, friction, servo gains and
+  torque limits are typical values, not manufacturer data.
+- The CTWD-to-current slope of the arc is an assumed constant.
 - Exported robot programs are untested on hardware. Check them on your cell.
 
 ## Roadmap

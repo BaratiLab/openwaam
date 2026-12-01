@@ -2,5 +2,5 @@
 from .materials import Material, get_material, MATERIALS
 from .process import Process
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 __all__ = ["Material", "get_material", "MATERIALS", "Process"]

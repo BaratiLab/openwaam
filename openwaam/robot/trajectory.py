@@ -138,6 +138,29 @@ def plan_tcp_trajectory(tp: Toolpath, ds=1e-3, accel=0.5, corner_tol_deg=5.0) ->
                       layer=np.array(Lr, dtype=int), info=dict(ds=ds, accel=accel))
 
 
+def weave_trajectory(start, end, speed, amplitude=0.0, frequency=0.0, layer=0, rate=200.0,
+                     ramp=0.25) -> Trajectory:
+    """Arc-on pass from start to end at constant forward speed with a
+    sinusoidal weave across the travel direction (amplitude in m, peak;
+    frequency in Hz). The weave fades in and out over `ramp` seconds so the
+    pass starts and ends on the centreline. Sampled at `rate` Hz."""
+    start, end = np.asarray(start, dtype=float), np.asarray(end, dtype=float)
+    L = np.linalg.norm(end - start)
+    T = L / speed
+    n = max(2, int(np.ceil(T * rate)) + 1)
+    t = np.linspace(0.0, T, n)
+    tang = (end - start) / L
+    side = np.cross([0.0, 0.0, 1.0], tang)
+    side = side / np.linalg.norm(side)
+    env = np.clip(t / ramp, 0, 1) * np.clip((T - t) / ramp, 0, 1) if ramp > 0 else 1.0
+    lat = amplitude * env * np.sin(2 * np.pi * frequency * t)
+    pos = start + np.outer(speed * t, tang) + np.outer(lat, side)
+    arc = np.ones(n, dtype=bool)
+    arc[-1] = False
+    return Trajectory(t=t, pos=pos, arc=arc, layer=np.full(n, layer, dtype=int),
+                      info=dict(weave_amplitude=amplitude, weave_frequency=frequency, rate=rate))
+
+
 def plan_robot_motion(traj: Trajectory, arm: SerialArm, part_frame=None, torch_axis=(0, 0, -1),
                       retime=True, verbose=False) -> Trajectory:
     """Solve inverse kinematics along a TCP trajectory.

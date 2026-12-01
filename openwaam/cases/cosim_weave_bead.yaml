@@ -1,0 +1,38 @@
+# Robot and fluid solver coupled both ways: an IRB 2600 with elastic gearboxes weaves one bead while the melt-pool solver runs.
+# The arm's executed tool-tip motion positions the arc in the fluid solver. The
+# pool surface the fluid solver computes sets the contact-tip-to-work distance,
+# which changes the arc current, and a through-the-arc height controller moves
+# the arm to hold the set-point.
+# Needs:  pip install openwaam[bullet]
+# Run:    openwaam cosim cosim_weave_bead      (about 10 minutes on two cores)
+name: cosim_weave_bead
+material: ER70S-6
+process:
+  current: 150
+  voltage: 20
+  efficiency: 0.8
+  wire_feed_speed: 0.08
+  wire_diameter: 0.0012
+  travel_speed: 0.008
+meltpool:
+  time: 1.5
+  frames: 12
+  h: 0.0004
+  lx: 0.022
+  ly: 0.012
+  lz: 0.009
+  substrate_thickness: 0.004
+  torch_x0: 0.005
+  torch_y0: 0.006          # bead centreline in the middle of the domain
+  symmetry_y: false        # a weaving torch needs the full bead
+cosim:
+  length: 0.012
+  weave_amplitude: 0.002   # m, peak
+  weave_frequency: 3.0     # Hz
+  arm: abb_irb2600
+  part_position: [1.0, 0.0, 0.35]
+  robot_dynamics: flexible # flexible | ideal | none
+  self_regulation: true
+  height_control: true
+  ctwd_set: 0.015
+  dI_dctwd: -4000          # A/m, depends on the power source

@@ -40,7 +40,8 @@ def plot_meltpool(sim, path, x_section=None, title=None):
         ax.set_facecolor("#dfe6ee")
         return im
 
-    j0 = 0
+    # lengthwise section: the symmetry plane, or the plane through the bead centre
+    j0 = 0 if (two_d or cfg.symmetry_y) else min(max(int(cfg.torch_y0 / h), 0), sim.ny - 1)
     im = panel(ax, a[:, j0, :], T[:, j0, :], vel[:, j0, :, 0], vel[:, j0, :, 2],
                liquid[:, j0, :], x, z, max(1, sim.nx // 60))
     ax.axvline(xt * 1e3, color="k", ls=":", lw=0.8)
@@ -55,6 +56,8 @@ def plot_meltpool(sim, path, x_section=None, title=None):
         i = min(max(int(x_section / h), 0), sim.nx - 1)
         y = (np.arange(sim.ny) + 0.5) * h * 1e3
         sym = cfg.symmetry_y
+        if not sym:
+            y = y - cfg.torch_y0 * 1e3
         mir = (lambda q, s=1: np.concatenate([s * q[::-1], q], axis=0)) if sym else (lambda q, s=1: q)
         yy = np.concatenate([-y[::-1], y]) if sym else y
         ax2 = fig.add_subplot(gs[1, 0])
@@ -72,7 +75,7 @@ def plot_meltpool(sim, path, x_section=None, title=None):
         im3 = ax3.imshow(hh.T, origin="lower", extent=ext, cmap="viridis", aspect="equal")
         if pp.any():
             ax3.contour(x, yy, pp.T, levels=[0.5], colors="red", linewidths=1.2)
-        ax3.plot([xt * 1e3], [cfg.torch_y0 * 1e3], "w+", ms=10)
+        ax3.plot([xt * 1e3], [(sim.torch_position()[1] - (0.0 if sym else cfg.torch_y0)) * 1e3], "w+", ms=10)
         ax3.set_title("deposit height above plate (mm); red: melt-pool outline")
         ax3.set_xlabel("x (mm)")
         ax3.set_ylabel("y (mm)")
@@ -266,6 +269,68 @@ def plot_distortion(res, path, scale=None):
     axs[1].set_xlabel("x (mm)")
     axs[1].set_ylabel("y (mm)")
     fig.colorbar(im, ax=axs[1], shrink=0.9)
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+    return path
+
+
+# ---------------------------------------------------------- robot <-> melt pool
+def plot_cosim(res, cosim, path):
+    """Signals exchanged between the arm and the fluid solver during a
+    co-simulated bead."""
+    t = res.t
+    sim = cosim.sim
+    h = sim.cfg.h
+    fig, axs = plt.subplots(2, 2, figsize=(13.5, 8), constrained_layout=True)
+    ax = axs[0, 0]
+    a = sim.interior(sim.alpha)
+    height = (a.sum(axis=2) * h - sim.cfg.substrate_thickness) * 1e3
+    if sim.cfg.symmetry_y and not sim.cfg.two_d:
+        height = np.concatenate([height[:, ::-1], height], axis=1)
+        y0, y1 = -sim.cfg.ly, sim.cfg.ly
+    else:
+        y0, y1 = -sim.cfg.torch_y0, sim.cfg.ly - sim.cfg.torch_y0
+    x0 = -sim.cfg.torch_x0
+    im = ax.imshow(height.T, origin="lower", cmap="viridis", aspect="equal",
+                   extent=[x0 * 1e3, (x0 + sim.cfg.lx) * 1e3, y0 * 1e3, y1 * 1e3])
+    ax.plot(res.cmd[:, 0] * 1e3, res.cmd[:, 1] * 1e3, color="white", lw=0.9, label="commanded")
+    ax.plot(res.tcp[:, 0] * 1e3, res.tcp[:, 1] * 1e3, color="red", lw=0.9, label="executed by the arm")
+    ax.set_xlabel("x along the bead (mm)")
+    ax.set_ylabel("y (mm)")
+    ax.set_title("torch path over the deposit (colour: height above plate, mm)")
+    ax.legend(fontsize=8, loc="upper left")
+    fig.colorbar(im, ax=ax, shrink=0.75)
+
+    ax = axs[0, 1]
+    ax.plot(t, res.ctwd * 1e3, color="C0", label="CTWD")
+    ax.axhline(cosim.cpl.ctwd_set * 1e3, color="C0", ls=":", lw=0.8)
+    ax.set_ylabel("contact-tip-to-work distance (mm)", color="C0")
+    ax.set_xlabel("t (s)")
+    ax2 = ax.twinx()
+    ax2.plot(t, res.current, color="C3", lw=0.9)
+    ax2.set_ylabel("arc current (A)", color="C3")
+    ax.set_title("process to robot: pool surface sets CTWD, CTWD sets the current")
+    ax.grid(alpha=0.3)
+
+    ax = axs[1, 0]
+    ax.plot(t, res.surface * 1e3, color="C2", label="pool surface under the wire (fluid solver)")
+    ax.plot(t, res.tcp[:, 2] * 1e3, color="k", lw=0.9, label="tool tip (arm)")
+    ax.plot(t, (cosim.z_ref + res.dz) * 1e3, color="C1", ls="--", lw=0.9, label="tool tip commanded by height control")
+    ax.set_xlabel("t (s)")
+    ax.set_ylabel("height above plate (mm)")
+    ax.set_title("height control: the arm follows the surface the fluid solver computes")
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.3)
+
+    ax = axs[1, 1]
+    err = (res.tcp - res.cmd) * 1e3
+    for k, lab in enumerate(("along the bead", "across", "vertical")):
+        ax.plot(t, err[:, k], lw=0.8, label=lab)
+    ax.set_xlabel("t (s)")
+    ax.set_ylabel("tool tip minus command (mm)")
+    ax.set_title("robot to process: tracking error of the arm")
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.3)
     fig.savefig(path, dpi=110)
     plt.close(fig)
     return path

@@ -130,6 +130,7 @@ footer p { max-width: 78ch; }
     <a href="#melt-pool">Melt pool</a>
     <a href="#part">Part</a>
     <a href="#robot">Robot</a>
+    <a href="#coupling">Coupling</a>
     <a href="#install">Install</a>
     <a href="#checked">What is checked</a>
     <a href="https://github.com/BaratiLab/openwaam">GitHub</a>
@@ -152,7 +153,7 @@ footer p { max-width: 78ch; }
 </section>
 
 <aside class="status">
-  <p><strong>Research code, version 0.2.</strong> The numerics are verified against analytic solutions. Nothing has been validated against experiments yet. <a href="#checked">See what is checked and what is not</a> before trusting a number.</p>
+  <p><strong>Research code, version 0.3.</strong> The numerics are verified against analytic solutions. Nothing has been validated against experiments yet. <a href="#checked">See what is checked and what is not</a> before trusting a number.</p>
 </aside>
 
 <section class="scale" id="chain">
@@ -236,12 +237,37 @@ footer p { max-width: 78ch; }
           <li>Walls, cylinders, raster-filled blocks, STL outlines</li>
           <li>ABB RAPID, G-code and joint-trajectory export</li>
         </ul>
-        <p>In the wall example the torch tip stays within 0.09 mm of the planned path while welding and peak joint torque is 18 % of the limit.</p>
+        <p>The arm model has link inertias integrated from the meshes, elastic gearboxes, motor friction and a cascaded servo that only sees the motor encoders. Gearbox, friction and servo values are typical for this class of arm, not manufacturer data.</p>
       </div>
       <figure>
         <img class="shot" src="img/robot_cell.gif" width="1120" height="440" alt="Animated PyBullet scene: an orange six-axis robot with a welding torch builds a wall on a plate; the wall is coloured by temperature.">
-        <figcaption>Left: the cell. Right: the wall, coloured from 300 K (dark) to 1800 K (bright) by the thermal model. Link masses and torque limits are estimates; the upstream robot model has none.</figcaption>
+        <figcaption>Left: the cell. Right: the wall, coloured from 300 K (dark) to 1800 K (bright) by the thermal model.</figcaption>
       </figure>
+    </div>
+  </div>
+</section>
+
+<section class="scale" id="coupling">
+  <div class="tick"><b>0.1 ms</b> exchange step</div>
+  <div class="body">
+    <h2>Arm and melt pool, coupled both ways</h2>
+    <div class="cols">
+      <div class="body">
+        <p>The arm and the fluid solver advance together. Each fluid time step they trade what the other needs.</p>
+        <ul class="spec">
+          <li>Robot to process: the tool tip the arm actually reaches positions the arc, with tracking error and vibration included</li>
+          <li>Robot to process: tool height sets the contact-tip-to-work distance (CTWD)</li>
+          <li>Process to robot: the pool surface from the fluid solver closes the CTWD, and CTWD changes the arc current</li>
+          <li>Process to robot: a through-the-arc height controller reads the current and moves the arm</li>
+          <li>Process to robot: the arc reaction force loads the torch (about 0.01 N)</li>
+        </ul>
+        <p>In the example a 2 mm, 3 Hz weave is laid by the arm. The tool starts 2.2 mm above the bare plate, the current starts 9 A low, and the controller lowers the arm 1.2 mm until the CTWD sits at its 15 mm set-point. The arm stays within 0.18 mm of its command.</p>
+        <p><code>openwaam cosim cosim_weave_bead</code> runs it in about five minutes.</p>
+      </div>
+      <div class="body">
+        <figure><img class="shot" src="img/cosim_signals.png" width="1485" height="880" alt="Four plots: torch path over the deposit, CTWD and arc current against time, tool height following the pool surface, and tracking error of the arm."><figcaption>What the two solvers exchange during one weaving bead.</figcaption></figure>
+        <figure><img class="shot" src="img/cosim_meltpool.gif" width="1430" height="935" alt="Animated melt pool under a weaving torch driven by the simulated robot."><figcaption>The melt pool under the weaving torch, full bead width, 0.4 mm cells.</figcaption></figure>
+      </div>
     </div>
   </div>
 </section>
@@ -258,7 +284,8 @@ pip install ".[bullet]"  <span class="c"># + PyBullet robot cell</span>
 openwaam cases           <span class="c"># built-in case files</span>
 openwaam plan cylinder_ur10e
 openwaam meltpool single_bead
-openwaam run wall_irb2600_pybullet</pre>
+openwaam run wall_irb2600_pybullet
+openwaam cosim cosim_weave_bead</pre>
 <pre>from openwaam import Process, get_material
 from openwaam.meltpool import MeltPoolSim
 
@@ -273,7 +300,7 @@ sim.to_vtk("bead.vtk")</pre>
 </section>
 
 <section class="scale" id="checked">
-  <div class="tick"><b>27</b> tests in CI</div>
+  <div class="tick"><b>34</b> tests in CI</div>
   <div class="body">
     <h2>What is checked</h2>
     <div class="tablewrap">
@@ -288,6 +315,8 @@ sim.to_vtk("bead.vtk")</pre>
         <tr><td>Curvature of a strip with a shrinking layer</td><td>distortion</td><td class="num">within 0.1 %</td></tr>
         <tr><td>Planner kinematics against PyBullet</td><td>robot</td><td class="num">agree to 1e-6 m</td></tr>
         <tr><td>Torch driven through an existing bead</td><td>robot</td><td class="num">collision reported</td></tr>
+        <tr><td>Elastic gearbox wind-up under gravity</td><td>robot</td><td class="num">equals torque / stiffness</td></tr>
+        <tr><td>Tool starts too high in the co-simulation</td><td>coupling</td><td class="num">loop closes the gap</td></tr>
       </tbody>
     </table>
     </div>
@@ -297,7 +326,8 @@ sim.to_vtk("bead.vtk")</pre>
       <div><strong>Penetration</strong>Under-predicted. There is no plasma jet, so do not use the dilution.</div>
       <div><strong>Metal recycling</strong>Detached sub-grid metal is fed back under the wire. Volume is conserved, but about 40 % of the feed takes that route at 0.3 mm.</div>
       <div><strong>Distortion</strong>Linear elastic with an assumed inherent strain. Magnitudes need calibration.</div>
-      <div><strong>Robot dynamics</strong>Kinematics are the published model. Masses, inertias and torque limits are estimates.</div>
+      <div><strong>Robot dynamics</strong>Kinematics are the published model. Inertias come from mesh geometry; gearbox, friction and servo values are typical, not measured.</div>
+      <div><strong>Arc response</strong>Current follows CTWD with an assumed slope of 4 A/mm. No comparison with a recorded current trace.</div>
       <div><strong>Robot programs</strong>The exported RAPID and G-code have not been run on a controller.</div>
     </div>
   </div>

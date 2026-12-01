@@ -23,6 +23,7 @@ part:
 robot:
   arm: abb_irb2600
   engine: pybullet          # kinematic (default) | pybullet
+  dynamics: flexible        # ideal | flexible (elastic gearboxes, friction, cascaded servo)
   part_position: [1.0, -0.06, 0.35]
   frames: 48
 thermal:
