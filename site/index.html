@@ -41,7 +41,7 @@
 html { scroll-behavior: smooth; }
 body { margin: 0; background: var(--plate); color: var(--ink); font-family: var(--body);
   font-size: 17px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
-img { max-width: 100%; display: block; }
+img { max-width: 100%; height: auto; display: block; }
 a { color: var(--arc); text-underline-offset: 3px; }
 a:focus-visible, button:focus-visible { outline: 2px solid var(--arc); outline-offset: 3px; }
 .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
@@ -59,10 +59,10 @@ code, pre { font-family: var(--mono); font-size: 0.86em; }
 .bar nav a:hover { color: var(--arc); }
 
 /* hero */
-.hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 40px; align-items: end; padding: 56px 0 40px; }
-.hero h1 { font-size: clamp(64px, 11vw, 148px); font-weight: 700; letter-spacing: -0.01em; text-transform: uppercase; }
+.hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 28px 40px; align-items: start; padding: 48px 0 40px; }
+.hero h1 { grid-column: 1 / -1; font-size: clamp(60px, 13vw, 168px); font-weight: 700; letter-spacing: -0.01em; text-transform: uppercase; overflow-wrap: anywhere; }
 .hero h1 em { font-style: normal; color: var(--arc); }
-.hero .lede { font-size: 20px; margin-top: 20px; }
+.hero .lede { font-size: 21px; }
 .hero .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
 .btn { font-family: var(--mono); font-size: 14px; text-decoration: none; padding: 11px 16px; border: 1px solid var(--ink); color: var(--ink); }
 .btn.primary { background: var(--arc); border-color: var(--arc); color: #fff; }
@@ -137,8 +137,8 @@ footer p { max-width: 78ch; }
 </header>
 
 <section class="hero">
+  <h1>Open<em>WAAM</em></h1>
   <div>
-    <h1>Open<em>WAAM</em></h1>
     <p class="lede">Simulate wire arc additive manufacturing from the melt pool to the robot arm. One Python package, MIT licensed, no external solver.</p>
     <div class="cta">
       <a class="btn primary" href="#install">pip install openwaam</a>
