@@ -36,6 +36,8 @@ nav:
   - Install: install.md
   - Quick start: quickstart.md
   - Case files: cases.md
+  - Worked example, an impeller: impeller.md
+  - From a photo to defect maps: defects.md
   - Models:
       - Melt pool: meltpool.md
       - Whole part: partscale.md
@@ -50,3 +52,4 @@ nav:
       - Part scale: api/partscale.md
       - Robot: api/robot.md
       - Coupling and pipeline: api/coupling.md
+      - Workflow, defects, tuning, vision: api/analysis.md

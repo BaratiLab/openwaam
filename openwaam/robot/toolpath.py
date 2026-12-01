@@ -15,6 +15,7 @@ class Segment:
     arc_on: bool
     speed: float
     layer: int = 0
+    power: float = 1.0      # arc power multiplier for this segment
 
     @property
     def length(self) -> float:
@@ -65,13 +66,14 @@ class Toolpath:
                 self.items.append(Segment(q0.copy(), q1.copy(), False, self.rapid_speed, layer))
         return self
 
-    def weld(self, points, layer=0, speed=None):
-        """Arc-on polyline. Travels to the first point if needed."""
+    def weld(self, points, layer=0, speed=None, power=1.0):
+        """Arc-on polyline. Travels to the first point if needed. `power`
+        scales the arc power on this polyline (heat input tuning per feature)."""
         pts = [np.asarray(p, dtype=float) for p in points]
         self.travel_to(pts[0], layer)
         for a, b in zip(pts[:-1], pts[1:]):
             if np.linalg.norm(b - a) > 1e-9:
-                self.items.append(Segment(a, b, True, speed or self.travel_speed, layer))
+                self.items.append(Segment(a, b, True, speed or self.travel_speed, layer, power))
         return self
 
     def dwell(self, duration, layer=0):
@@ -199,14 +201,16 @@ class Toolpath:
 
     @classmethod
     def from_contours(cls, layers, layer_height, travel_speed, bead: BeadModel | None = None,
-                      interpass_dwell=0.0, z0=0.0, **kw):
-        """layers: list (per layer) of lists of (N, 2) closed or open polylines."""
+                      interpass_dwell=0.0, z0=0.0, power=None, **kw):
+        """layers: list (per layer) of lists of (N, 2) closed or open polylines.
+        power: optional function (layer index, polyline) -> arc power multiplier."""
         tp = cls._new(bead, layer_height, travel_speed, **kw)
         for k, loops in enumerate(layers):
             z = z0 + (k + 1) * layer_height
             for loop in loops:
                 loop = np.asarray(loop, dtype=float)
-                tp.weld([np.array([p[0], p[1], z]) for p in loop], layer=k)
+                tp.weld([np.array([p[0], p[1], z]) for p in loop], layer=k,
+                        power=1.0 if power is None else float(power(k, loop)))
             if k < len(layers) - 1:
                 tp.dwell(interpass_dwell, layer=k)
         return tp.retract()

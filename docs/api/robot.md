@@ -6,6 +6,8 @@
 
 ::: openwaam.robot.Trajectory
 
+::: openwaam.parts.Impeller
+
 ::: openwaam.robot.plan_tcp_trajectory
 
 ::: openwaam.robot.weave_trajectory

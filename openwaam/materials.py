@@ -63,6 +63,12 @@ class Material:
 
 
 MATERIALS: dict[str, Material] = {
+    "IN718": Material(
+        name="IN718", rho=8190.0, cp_solid=560.0, cp_liquid=720.0, k_solid=21.0, k_liquid=30.0,
+        T_solidus=1533.0, T_liquidus=1609.0, latent_fusion=2.1e5, viscosity=7.0e-3,
+        surface_tension=1.82, dsigma_dT=-3.7e-4, expansion=1.2e-4, T_boil=3190.0,
+        latent_vapor=6.4e6, molar_mass=0.0595, emissivity=0.4, youngs=200e9, poisson=0.29,
+        cte=14e-6, yield_stress=600e6),
     "ER70S-6": Material(
         name="ER70S-6 mild steel", rho=7200.0, cp_solid=650.0, cp_liquid=800.0,
         k_solid=30.0, k_liquid=35.0, T_solidus=1750.0, T_liquidus=1800.0,

@@ -35,3 +35,7 @@ released.
     measured deflection.
 
 The model is linear elastic, so stresses while clamped can exceed yield.
+
+## Interpass temperature control
+
+Set `ThermalConfig(interpass_temperature=...)` (kelvin) and the torch waits before every layer until the point where the arc will strike has cooled to that value. `model.waits` holds the wait per layer, `model.t_shift` their sum; `model.t` is then wall-clock time and `model.t - model.t_shift` is time along the trajectory.

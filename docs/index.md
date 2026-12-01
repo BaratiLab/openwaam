@@ -29,7 +29,7 @@ print(sim.bead_metrics())      # width, height, penetration, area (m, m2)
 
 ## Status
 
-Research code, version 0.3.0, MIT licence, from the Barati Farimani Lab at Carnegie Mellon
+Research code, version 0.4.0, MIT licence, from the Barati Farimani Lab at Carnegie Mellon
 University. The numerics are verified against analytic solutions. Nothing has been validated
 against experiments yet: bead shape depends on a contact-line choice, penetration is
 under-predicted, and the robot's gearbox, friction and servo values are typical figures, not

@@ -47,6 +47,13 @@ class ThermalConfig:
     monitor_dt: float = 0.25              # interval for probes and melt-pool size
     cooling_window: tuple = (1073.15, 773.15)   # t8/5 by default
     final_cooling: float = 60.0           # extra simulated time after the last move
+    pool_conductivity_factor: float = 1.0  # multiplies the liquid conductivity: stands in for convection in the
+                                          # pool, which this model does not resolve. 2-4 is common practice; the
+                                          # time step shrinks by about the same factor
+    T_critical: float | None = None       # solid-state temperature of concern (K) for the time-above map; default 0.67 T_solidus
+    solidification_window: float = 150.0  # K below the solidus over which the solidification cooling rate is measured
+    interpass_temperature: float | None = None   # hold before each layer until the start point is below this, K
+    interpass_max_wait: float = 3600.0    # give up waiting after this long, s
     probes: dict = field(default_factory=dict)  # name -> (x, y, z) in part coordinates
 
 
@@ -75,7 +82,7 @@ def _H_of_T(T, rho, cp_s, cp_l, Ts, Tl, L):
 @njit(cache=True, parallel=True)
 def _step(H, T, active, t_act, kcond, dH, Tpeak, t_hi, t_cool, mat, d, origin, t, dt,
           T_amb, h_conv, h_base, emis, H_dep,
-          torch, tangent, Q, ga, gb, gcf, gcr, gff, T_hi, T_lo):
+          torch, tangent, Q, ga, gb, gcf, gcr, gff, T_hi, T_lo, hist, hp):
     """Advance one explicit step. Returns (newly activated voxels, heat lost J,
     source heat actually delivered J)."""
     nx, ny, nz = T.shape
@@ -92,6 +99,8 @@ def _step(H, T, active, t_act, kcond, dH, Tpeak, t_hi, t_cool, mat, d, origin, t
                     active[i, j, k] = 1
                     H[i, j, k] = H_dep
                     T[i, j, k] = _T_of_H(H_dep, rho, cp_s, cp_l, Ts, Tl, L)
+                    if k > 0 and active[i, j, k - 1]:
+                        hist[5, i, j, k] = T[i, j, k - 1]
                     cnt += 1
         new_i[i] = cnt
     # 2. conductivity
@@ -187,6 +196,7 @@ def _step(H, T, active, t_act, kcond, dH, Tpeak, t_hi, t_cool, mat, d, origin, t
                 H[i, j, k] += dt * s
         lost_arr[i] = lost_i
     # 5. temperature and history
+    T_crit, T_arm, T_w = hp[0], hp[1], hp[2]
     tn = t + dt
     for i in prange(nx):
         for j in range(ny):
@@ -201,6 +211,24 @@ def _step(H, T, active, t_act, kcond, dH, Tpeak, t_hi, t_cool, mat, d, origin, t
                         t_hi[i, j, k] = tn
                     if To > T_lo and Tn <= T_lo and t_hi[i, j, k] > 0.0:
                         t_cool[i, j, k] = tn - t_hi[i, j, k]
+                        t_hi[i, j, k] = 0.0       # a later reheat that stays below T_hi must not overwrite this
+                    # hist: 0 time liquid, 1 time above T_crit since last melting, 2 peak after cooling (reheat peak),
+                    #       3 clock, 4 time to cool through the solidification window, 5 temperature of the metal below at birth
+                    if Tn >= Tl:
+                        hist[0, i, j, k] += dt
+                        hist[1, i, j, k] = 0.0
+                    elif Tn > T_crit:
+                        hist[1, i, j, k] += dt
+                    if hist[2, i, j, k] < 0.0:
+                        if Tn < T_arm:
+                            hist[2, i, j, k] = Tn
+                    elif Tn > hist[2, i, j, k]:
+                        hist[2, i, j, k] = Tn
+                    if To >= Ts and Tn < Ts:
+                        hist[3, i, j, k] = tn
+                    if To >= Ts - T_w and Tn < Ts - T_w and hist[3, i, j, k] > 0.0:
+                        hist[4, i, j, k] = tn - hist[3, i, j, k]
+                        hist[3, i, j, k] = 0.0
     return new_i.sum(), lost_arr.sum() * dt, (Q * dt if wsum > 0.0 else 0.0)
 
 
@@ -249,6 +277,9 @@ class ThermalModel:
         self.layer_of = np.full(shp, -1, dtype=np.int32)
         if cfg.deposit:
             self._activation_schedule()
+        if cfg.pool_conductivity_factor != 1.0:
+            material = material.with_(k_liquid=material.k_liquid * cfg.pool_conductivity_factor)
+            self.mat = material
         m = self.m = material.thermal_array()
         self._Hfun = lambda T: _H_of_T(float(T), *m[:6])
         self.H = np.zeros(shp)
@@ -257,6 +288,11 @@ class ThermalModel:
         self.t_hi = np.zeros(shp)
         self.t_cool = np.zeros(shp)
         self._k = np.zeros(shp)
+        self.hist = np.zeros((6,) + shp, dtype=np.float32)
+        self.hist[2] = -1.0                       # reheat peak: not armed until the metal has cooled
+        self.hist[2][:, :, : self.nsub] = cfg.T_substrate
+        self.T_critical = cfg.T_critical or 0.67 * material.T_solidus
+        self._hp = np.array([self.T_critical, 0.75 * material.T_solidus, cfg.solidification_window, 0.0, 0.0])
         self._dH = np.zeros(shp)
         self.T_dep = material.T_liquidus + cfg.deposit_superheat
         self.H_dep = self._Hfun(self.T_dep)
@@ -278,6 +314,8 @@ class ThermalModel:
         self.probe_T = {n: [] for n in cfg.probes}
         self.interpass = {}
         self._layer_starts = trajectory.layer_start_times()
+        self.t_shift = 0.0          # total interpass waiting so far: trajectory time = t - t_shift
+        self.waits = {}             # layer -> seconds waited for the interpass temperature
 
     # ------------------------------------------------------------ geometry
     def _index(self, p):
@@ -327,31 +365,60 @@ class ThermalModel:
         dvec = tr.pos[i + 1] - tr.pos[i]
         n = np.hypot(dvec[0], dvec[1])
         tang = dvec[:2] / n if n > 1e-12 else np.array([1.0, 0.0])
-        return p, tang, on
+        scale = 1.0 if tr.power is None else float(tr.power[i])
+        return p, tang, on, scale
 
     def run(self, t_end=None, verbose=True, snapshot_times=(), snapshot_cb=None):
+        """Run to t_end (default: end of the trajectory plus final_cooling).
+
+        With cfg.interpass_temperature set, the torch waits before every
+        layer until the point where the arc will strike has cooled to that
+        temperature. Waiting stretches the build: ``t`` is wall-clock time,
+        ``t - t_shift`` is time along the trajectory, ``waits`` holds the
+        wait per layer.
+        """
         cfg, g = self.cfg, self.goldak
-        t_end = (self.traj.duration + cfg.final_cooling) if t_end is None else t_end
+        fixed_end = t_end is not None
         next_mon = self.t
         snaps = sorted(snapshot_times)
-        pending_layers = sorted((t, k) for k, t in self._layer_starts.items())
-        nstep = 0
-        while self.t < t_end - 1e-12:
-            dt = min(self.dt, t_end - self.t)
-            p, tang, on = self._torch_state(self.t)
+        pending_layers = sorted((t, k) for k, t in self._layer_starts.items()
+                                if t >= self.t - self.t_shift)
+        limit = cfg.interpass_temperature
+        zero = np.zeros(2)
+        while True:
+            t_stop = t_end if fixed_end else self.traj.duration + cfg.final_cooling + self.t_shift
+            if self.t >= t_stop - 1e-12:
+                break
+            dt = min(self.dt, t_stop - self.t)
+            tt = self.t - self.t_shift
+            p, tang, on, pscale = self._torch_state(tt)
+            hold = False
             # interpass temperature: surface under the arc start point, just before the layer starts
-            while pending_layers and pending_layers[0][0] <= self.t + dt:
-                tl, k = pending_layers.pop(0)
+            while pending_layers and pending_layers[0][0] <= tt + dt:
+                tl, k = pending_layers[0]
                 ps = self.traj.position(tl)
                 idx = self._index([ps[0], ps[1], ps[2] - self.layer_height - 0.5 * self.d[2]])
-                if self.active[idx]:
-                    self.interpass[k] = float(self.T[idx])
+                Tk = float(self.T[idx]) if self.active[idx] else None
+                if (limit is not None and Tk is not None and Tk > limit
+                        and self.waits.get(k, 0.0) < cfg.interpass_max_wait):
+                    hold = True
+                    break
+                pending_layers.pop(0)
+                if Tk is not None:
+                    self.interpass[k] = Tk
+            if hold:
+                # cool with the arc off; metal not yet deposited is born later by the same amount
+                unborn = (self.active == 0) & (self.t_act < 0.5 * NEVER)
+                self.t_act[unborn] += dt
+                self.t_shift += dt
+                self.waits[k] = self.waits.get(k, 0.0) + dt
+                on = False
             # Energy bookkeeping: the arc delivers power * dt. Part of it is the
             # enthalpy of the metal born this step (hot voxels appear with it
             # already inside); the Goldak source carries the remainder.
             Q = pay = 0.0
             if on:
-                want = self.proc.power * dt
+                want = self.proc.power * pscale * dt
                 pay = min(self._debt, want)
                 self._debt -= pay
                 Q = (want - pay) / dt
@@ -360,18 +427,17 @@ class ThermalModel:
                                 self.t, dt, cfg.T_ambient, cfg.h_conv, cfg.h_base,
                                 self.mat.emissivity, self.H_dep, p, tang, Q, g["a"], g["b"],
                                 g["cf"], g["cr"], g["ff"], cfg.cooling_window[0],
-                                cfg.cooling_window[1])
+                                cfg.cooling_window[1], self.hist, self._hp)
             self._debt += n_new * self._dh_dep
             self.energy_in += pay + delivered
             self.energy_lost += lost
             self.t += dt
-            nstep += 1
             if self.t >= next_mon:
                 self._monitor(p)
                 next_mon += cfg.monitor_dt
                 if verbose and len(self.history["t"]) % max(1, int(10 / cfg.monitor_dt)) == 0:
                     h = self.history
-                    print(f"t={self.t:8.1f}/{t_end:.0f} s  Tmax={h['Tmax'][-1]:6.0f} K  "
+                    print(f"t={self.t:8.1f}/{t_stop:.0f} s  Tmax={h['Tmax'][-1]:6.0f} K  "
                           f"pool L/W/D = {h['pool_length'][-1]*1e3:5.1f}/{h['pool_width'][-1]*1e3:4.1f}/"
                           f"{h['pool_depth'][-1]*1e3:4.1f} mm  active={h['n_active'][-1]}", flush=True)
             while snaps and self.t >= snaps[0]:
@@ -423,11 +489,40 @@ class ThermalModel:
             mean_pool_length=mean("pool_length"), mean_pool_width=mean("pool_width"),
             mean_pool_depth=mean("pool_depth"),
             interpass_temperature={int(k): v for k, v in sorted(self.interpass.items())},
+            interpass_wait={int(k): v for k, v in sorted(self.waits.items())},
+            total_interpass_wait=self.t_shift,
             cooling_time_median=float(np.median(tc)) if tc.size else float("nan"),
             cooling_window=list(self.cfg.cooling_window),
             energy_in=self.energy_in, energy_lost=self.energy_lost,
             final_max_temperature=float(np.where(self.active.astype(bool), self.T, 0).max()),
         )
+
+    def fields(self):
+        """Thermal-history maps on the voxels of the part (plate excluded), as a dict of arrays.
+
+        born, layer, peak_temperature, time_liquid (time at or above the liquidus;
+        thin edges can quench through it within one step and show zero),
+        time_above_critical (since the
+        last melting), reheat_peak (highest temperature after first cooling: tells
+        whether the metal was remelted by its neighbours), solidification_time
+        (time to cool from the solidus to solidus - window), cooling_rate (K/s over
+        that window), landing_temperature (temperature of the metal below at the
+        instant this voxel was deposited; it includes preheating by the approaching
+        arc), t_act (time of deposition).
+        """
+        ns = self.nsub
+        part = self.active[:, :, ns:].astype(bool)
+        h = self.hist[:, :, :, ns:]
+        w = self.cfg.solidification_window
+        with np.errstate(divide="ignore", invalid="ignore"):
+            rate = np.where(h[4] > 0, w / h[4], np.nan)
+        return dict(born=part, layer=self.layer_of[:, :, ns:], peak_temperature=np.where(part, self.Tpeak[:, :, ns:], np.nan),
+                    time_liquid=h[0].copy(), time_above_critical=h[1].copy(), reheat_peak=h[2].copy(),
+                    solidification_time=h[4].copy(), cooling_rate=rate, landing_temperature=h[5].copy(),
+                    t_act=self.t_act[:, :, ns:].copy(), plate_reheat_peak=self.hist[2][:, :, ns - 1].copy(),
+                    x=self.centres(0), y=self.centres(1), z=self.centres(2)[ns:], d=self.d.copy(),
+                    T_critical=self.T_critical, T_solidus=self.mat.T_solidus, T_liquidus=self.mat.T_liquidus,
+                    T_boil=self.mat.T_boil)
 
     def to_vtk(self, path):
         from ..io_vtk import write_vti_legacy

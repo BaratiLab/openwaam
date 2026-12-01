@@ -18,6 +18,7 @@ class Trajectory:
     layer: np.ndarray
     q: np.ndarray | None = None       # (N, n_joints) once a robot has been planned
     reachable: np.ndarray | None = None
+    power: np.ndarray | None = None   # arc power multiplier over the interval that starts at this sample
     info: dict = field(default_factory=dict)
 
     @property
@@ -62,7 +63,7 @@ def plan_tcp_trajectory(tp: Toolpath, ds=1e-3, accel=0.5, corner_tol_deg=5.0) ->
     switches, at dwells, and slows through corners in proportion to
     (1 + cos(angle)) / 2.
     """
-    pts, vlim, arc, layer, stop_after, dwell_after = [], [], [], [], [], []
+    pts, vlim, arc, layer, stop_after, dwell_after, pw = [], [], [], [], [], [], []
     items = tp.items
     segs = [(i, it) for i, it in enumerate(items) if isinstance(it, Segment)]
     for n, (i, s) in enumerate(segs):
@@ -73,6 +74,7 @@ def plan_tcp_trajectory(tp: Toolpath, ds=1e-3, accel=0.5, corner_tol_deg=5.0) ->
             vlim.append(s.speed)
             arc.append(s.arc_on)
             layer.append(s.layer)
+            pw.append(s.power)
             stop_after.append(1.0)
             dwell_after.append(0.0)
         # junction with the next segment: speed factor at the first point of the next one
@@ -97,6 +99,7 @@ def plan_tcp_trajectory(tp: Toolpath, ds=1e-3, accel=0.5, corner_tol_deg=5.0) ->
     vlim.append(0.0)
     arc.append(False)
     layer.append(last.layer)
+    pw.append(1.0)
     stop_after.append(0.0)
     dwell_after.append(0.0)
 
@@ -121,21 +124,26 @@ def plan_tcp_trajectory(tp: Toolpath, ds=1e-3, accel=0.5, corner_tol_deg=5.0) ->
     cruise = np.maximum(d - (2 * vp ** 2 - v0 ** 2 - v1 ** 2) / (2 * accel), 0.0)
     dt = (2 * vp - v0 - v1) / accel + cruise / vp
     # insert dwells as extra samples at the same position
-    T, P, A, Lr = [0.0], [pts[0]], [], []
+    T, P, A, Lr, Pw = [0.0], [pts[0]], [], [], []
     for i in range(N - 1):
         A.append(arc[i])
         Lr.append(layer[i])
+        Pw.append(pw[i])
         T.append(T[-1] + dt[i])
         P.append(pts[i + 1])
         if dwell_after[i] > 0:
             A.append(False)
             Lr.append(layer[i])
+            Pw.append(1.0)
             T.append(T[-1] + dwell_after[i])
             P.append(pts[i + 1])
     A.append(False)
     Lr.append(layer[-1])
+    Pw.append(1.0)
+    Pw = np.array(Pw)
     return Trajectory(t=np.array(T), pos=np.array(P), arc=np.array(A, dtype=bool),
-                      layer=np.array(Lr, dtype=int), info=dict(ds=ds, accel=accel))
+                      layer=np.array(Lr, dtype=int), info=dict(ds=ds, accel=accel),
+                      power=None if np.all(Pw == 1.0) else Pw)
 
 
 def weave_trajectory(start, end, speed, amplitude=0.0, frequency=0.0, layer=0, rate=200.0,
@@ -204,7 +212,7 @@ def plan_robot_motion(traj: Trajectory, arm: SerialArm, part_frame=None, torch_a
     arc_iv = traj.arc[:-1]
     v_cmd = traj.speed()
     out = Trajectory(t=t, pos=traj.pos.copy(), arc=traj.arc.copy(), layer=traj.layer.copy(),
-                     q=Q, reachable=ok, info=dict(traj.info))
+                     q=Q, reachable=ok, info=dict(traj.info), power=traj.power)
     v_act = out.speed()
     dev = np.zeros_like(v_cmd)
     np.divide(v_act - v_cmd, v_cmd, out=dev, where=v_cmd > 0)
