@@ -1,0 +1,30 @@
+name: site
+# Publishes the landing page (website/) and the documentation (docs/) to GitHub Pages.
+# Needs Pages turned on for the repository with "GitHub Actions" as the source.
+on:
+  push: {branches: [main]}
+  workflow_dispatch:
+permissions: {contents: read, pages: write, id-token: write}
+concurrency: {group: pages, cancel-in-progress: true}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -e . mkdocs-material "mkdocstrings[python]"
+      - run: mkdocs build --strict --site-dir _site/docs
+      - name: landing page, with a link to the documentation
+        run: |
+          cp -r website/. _site/
+          sed -i 's|<nav aria-label="Sections">|<nav aria-label="Sections"><a href="docs/">Documentation</a>|' _site/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with: {path: _site}
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: {name: github-pages, url: "${{ steps.deployment.outputs.page_url }}"}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

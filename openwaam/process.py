@@ -8,6 +8,7 @@ import numpy as np
 
 @dataclass
 class Process:
+    """Welding parameters. SI units: A, V, m/s, m."""
     current: float = 150.0          # A
     voltage: float = 20.0           # V
     efficiency: float = 0.8         # arc thermal efficiency

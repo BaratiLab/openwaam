@@ -25,6 +25,7 @@ NEVER = 1e30
 
 @dataclass
 class ThermalConfig:
+    """Grid, boundary conditions, heat source and output settings of the part-scale thermal model. SI units."""
     voxel: float = 1.0e-3                 # in-plane voxel size
     voxel_z: float | None = None          # default: layer height / round(layer height / voxel)
     substrate_thickness: float = 10e-3
@@ -204,6 +205,12 @@ def _step(H, T, active, t_act, kcond, dH, Tpeak, t_hi, t_cool, mat, d, origin, t
 
 
 class ThermalModel:
+    """Transient temperature field of a build on a voxel grid.
+
+    The torch follows a ``Trajectory``. Call ``run()``, then read
+    ``summary()``, ``history``, ``probe_T`` and ``interpass``, or write the
+    fields with ``to_vtk(path)``.
+    """
     def __init__(self, material: Material, process: Process, trajectory, bead_width: float,
                  layer_height: float, cfg: ThermalConfig | None = None):
         self.mat, self.proc, self.traj = material, process, trajectory

@@ -40,6 +40,7 @@ def torch_tool(length=0.35, angle=np.deg2rad(22.0), offset_x=0.0):
 
 @dataclass
 class SerialArm:
+    """Serial arm defined by standard Denavit-Hartenberg parameters, with joint limits, a base and a tool transform."""
     name: str
     a: np.ndarray
     alpha: np.ndarray
@@ -305,6 +306,7 @@ ARMS = {"abb_irb2600": _abb_irb2600, "ur10e": _ur10e, "generic_6r": _generic_6r}
 
 
 def get_arm(name: str, base=None, tool=None) -> SerialArm:
+    """Create one of the built-in arms: ``abb_irb2600``, ``ur10e`` or ``generic_6r``."""
     try:
         arm = ARMS[name.lower()]()
     except KeyError:

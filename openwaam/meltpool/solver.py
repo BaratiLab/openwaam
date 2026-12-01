@@ -29,6 +29,7 @@ MU0 = 4e-7 * np.pi
 
 @dataclass
 class MeltPoolConfig:
+    """Domain, physics switches and numerical settings of the melt-pool solver. SI units."""
     lx: float = 24e-3
     ly: float = 6e-3
     lz: float = 9e-3
@@ -172,6 +173,12 @@ def _deposit(alpha, E, T, ks, xt, yt, rd, dvol, two_d, Td, mat, rho_g, cp_g, h):
 
 
 class MeltPoolSim:
+    """Free-surface melt-pool simulation of one bead.
+
+    Create it from a material, a process and a config, call ``run(t_end)``,
+    then read ``bead_metrics()``, ``pool_dimensions()`` and ``diagnostics()``
+    or write the fields with ``to_vtk(path)``.
+    """
     def __init__(self, material: Material, process: Process, cfg: MeltPoolConfig | None = None):
         self.mat = material
         self.proc = process

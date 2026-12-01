@@ -13,6 +13,7 @@ import numpy as np
 
 @dataclass(frozen=True)
 class Material:
+    """Thermophysical and mechanical properties of one alloy. SI units."""
     name: str
     rho: float            # density, kg/m3 (single value used for solid and liquid)
     cp_solid: float       # J/kg/K
@@ -94,6 +95,7 @@ MATERIALS: dict[str, Material] = {
 
 
 def get_material(name: str) -> Material:
+    """Look up a built-in alloy by name (see ``openwaam.MATERIALS``)."""
     try:
         return MATERIALS[name]
     except KeyError:

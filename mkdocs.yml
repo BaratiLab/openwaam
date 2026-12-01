@@ -1,0 +1,52 @@
+site_name: OpenWAAM
+site_description: Multi-scale simulation of wire arc additive manufacturing, with the robot and the melt pool coupled both ways.
+site_url: https://baratilab.github.io/openwaam/docs/
+repo_url: https://github.com/BaratiLab/openwaam
+repo_name: BaratiLab/openwaam
+copyright: MIT licence. Barati Farimani Lab, Carnegie Mellon University.
+theme:
+  name: material
+  features: [navigation.sections, navigation.top, content.code.copy, toc.follow]
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: blue grey
+      accent: deep orange
+      toggle: {icon: material/weather-night, name: Dark mode}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: blue grey
+      accent: deep orange
+      toggle: {icon: material/weather-sunny, name: Light mode}
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [.]
+          options: {show_source: false, show_root_heading: true, heading_level: 2, docstring_style: google}
+markdown_extensions:
+  - admonition
+  - tables
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - toc: {permalink: true}
+nav:
+  - Home: index.md
+  - Install: install.md
+  - Quick start: quickstart.md
+  - Case files: cases.md
+  - Models:
+      - Melt pool: meltpool.md
+      - Whole part: partscale.md
+      - Robot cell: robot.md
+      - Robot and melt pool, coupled: robot_dynamics.md
+  - Background:
+      - Equations and modelling choices: theory.md
+      - What is checked, and what is not: validation.md
+  - API reference:
+      - Inputs: api/inputs.md
+      - Melt pool: api/meltpool.md
+      - Part scale: api/partscale.md
+      - Robot: api/robot.md
+      - Coupling and pipeline: api/coupling.md

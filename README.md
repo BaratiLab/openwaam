@@ -167,7 +167,7 @@ See `examples/python_api.py` for the robot and thermal side, and
       cosim.py                     PyBullet <-> thermal coupling
       cases/                       built-in case files
       pipeline.py, cli.py, viz.py, io_vtk.py
-    site/                          project website (GitHub Pages)
+    website/                       landing page; docs/ is built with MkDocs (GitHub Pages)
     docs/theory.md                 equations and modelling choices
     docs/validation.md             what is verified, what is not
     docs/robot_dynamics.md         robot model levels, barriers, two-way coupling
