@@ -36,6 +36,9 @@ computed temperature (300 K dark to 1800 K bright).*
 |---|---|---|
 | ![](docs/images/robot_plan.png) | ![](docs/images/thermal_history.png) | ![](docs/images/distortion.png) |
 
+**Animation:** [robot cell, then a zoom into the melt pool](docs/images/openwaam_robot_to_meltpool.mp4)
+(made with `examples/animation/`).
+
 ## What is in it
 
 **Melt-pool model** (`openwaam.meltpool`): what a commercial free-surface CFD

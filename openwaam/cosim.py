@@ -254,7 +254,8 @@ class RobotMeltPoolCoSim:
                 raise ValueError("the bead is out of the arm's reach; move part_frame")
             self.robot = LiveRobot(self.cell, self.planned, cpl.robot_dynamics, drive)
 
-    def run(self, t_end=None, frames=0, outdir=None, verbose=True) -> CoSimResult:
+    def run(self, t_end=None, frames=0, outdir=None, verbose=True, on_step=None) -> CoSimResult:
+        """on_step(cosim, tool_tip, ctwd, current, dz) is called after every fluid step."""
         sim, cpl, tr = self.sim, self.cpl, self.planned
         t_end = tr.t[-1] if t_end is None else min(t_end, tr.t[-1])
         I0 = self.proc.current
@@ -298,6 +299,8 @@ class RobotMeltPoolCoSim:
                 dz += rate / cpl.control_rate
                 next_ctl += 1.0 / cpl.control_rate
             sim.step(dt)
+            if on_step is not None:
+                on_step(self, np.array(tcp), ctwd, current, dz)
             if nrec % 5 == 0:
                 rec["t"].append(sim.t); rec["cmd"].append(cmd); rec["tcp"].append(np.array(tcp))
                 rec["surface"].append(surf); rec["ctwd"].append(ctwd); rec["current"].append(current)
