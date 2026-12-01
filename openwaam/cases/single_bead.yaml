@@ -1,0 +1,21 @@
+# Melt-pool simulation of one bead on a plate (half domain, symmetry at y = 0).
+# Run with:  openwaam meltpool single_bead
+name: single_bead
+material: ER70S-6
+process:
+  current: 150
+  voltage: 20
+  efficiency: 0.8
+  wire_feed_speed: 0.08
+  wire_diameter: 0.0012
+  travel_speed: 0.008
+meltpool:
+  time: 1.5               # s of process time; the pool is established but most of the bead is
+                          # still liquid. For a fully solidified section use 3 s or more and a longer lx.
+  frames: 12              # snapshots (also assembled into meltpool.gif)
+  h: 0.0003               # cell size, m
+  lx: 0.026
+  ly: 0.006
+  lz: 0.009
+  substrate_thickness: 0.004
+  torch_x0: 0.005

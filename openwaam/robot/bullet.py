@@ -1,0 +1,373 @@
+"""PyBullet robot cell: rigid-body dynamics, collision checking and rendering.
+
+The cell loads the same URDF that ``UrdfArm`` reads, so the planner's
+kinematics and the physics engine's agree exactly. What PyBullet adds:
+
+* the planned joint trajectory is *executed* by joint motors against the
+  arm's inertia, gravity, torque and speed limits, and the motion that results
+  (not the commanded one) is handed to the thermal model;
+* the deposit grows as collision geometry behind the torch, so the arm and the
+  torch are checked against the part as it is at that moment;
+* frames can be rendered off-screen, with the deposit coloured by the thermal
+  model's temperature field.
+
+Requires ``pip install openwaam[bullet]``.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from .kinematics import UrdfArm, get_arm
+from .trajectory import Trajectory
+
+
+def _pb():
+    try:
+        import pybullet
+    except ImportError as e:      # pragma: no cover
+        raise ImportError("the PyBullet cell needs pybullet: pip install openwaam[bullet]") from e
+    return pybullet
+
+
+def _quat_from_matrix(R):
+    """(x, y, z, w) quaternion of a rotation matrix."""
+    t = np.trace(R)
+    if t > 0:
+        s = 2 * np.sqrt(t + 1)
+        return np.array([(R[2, 1] - R[1, 2]) / s, (R[0, 2] - R[2, 0]) / s, (R[1, 0] - R[0, 1]) / s, s / 4])
+    i = int(np.argmax(np.diag(R)))
+    j, k = (i + 1) % 3, (i + 2) % 3
+    s = 2 * np.sqrt(1 + R[i, i] - R[j, j] - R[k, k])
+    q = np.zeros(4)
+    q[i] = s / 4
+    q[j] = (R[j, i] + R[i, j]) / s
+    q[k] = (R[k, i] + R[i, k]) / s
+    q[3] = (R[k, j] - R[j, k]) / s
+    return q
+
+
+@dataclass
+class Chunk:
+    """One piece of deposited bead: a box in part coordinates."""
+    centre: np.ndarray
+    half: np.ndarray
+    yaw: float
+    t_done: float
+    layer: int
+    body: int = -1
+
+
+@dataclass
+class ExecutionStats:
+    max_tcp_error: float = 0.0
+    rms_tcp_error: float = 0.0
+    max_tcp_error_arc_on: float = 0.0
+    max_joint_error_deg: float = 0.0
+    peak_torque: list = field(default_factory=list)
+    torque_limit: list = field(default_factory=list)
+    peak_torque_fraction: float = 0.0
+    sim_steps: int = 0
+    collisions: list = field(default_factory=list)
+    ignored_pairs: list = field(default_factory=list)
+
+    def as_dict(self):
+        d = dict(self.__dict__)
+        d["n_collisions"] = len(self.collisions)
+        d["collisions"] = self.collisions[:20]
+        return d
+
+
+class BulletCell:
+    """A robot, a pedestal with the build plate, and the growing part.
+
+    part_frame: 4x4 transform from part coordinates (plate top at z = 0) to
+    the robot base frame.
+    """
+
+    def __init__(self, arm: UrdfArm | str = "abb_irb2600", part_frame=None, gui=False,
+                 plate_size=(0.30, 0.20, 0.012), time_step=1.0 / 240.0):
+        p = self.p = _pb()
+        self.arm = get_arm(arm) if isinstance(arm, str) else arm
+        if not isinstance(self.arm, UrdfArm):
+            raise TypeError("BulletCell needs an arm defined by a URDF (for example 'abb_irb2600')")
+        self.part_frame = np.eye(4) if part_frame is None else np.asarray(part_frame, dtype=float)
+        self.dt = time_step
+        self.cid = p.connect(p.GUI if gui else p.DIRECT)
+        c = dict(physicsClientId=self.cid)
+        self._c = c
+        p.setGravity(0, 0, -9.81, **c)
+        p.setTimeStep(time_step, **c)
+        self.floor = p.createMultiBody(0, p.createCollisionShape(p.GEOM_PLANE, **c),
+                                       p.createVisualShape(p.GEOM_BOX, halfExtents=[3, 3, 0.001],
+                                                           rgbaColor=[0.82, 0.83, 0.85, 1], **c),
+                                       basePosition=[0, 0, 0], **c)
+        base = self.arm.base
+        self.robot = p.loadURDF(self.arm.urdf_path, basePosition=base[:3, 3].tolist(),
+                                baseOrientation=_quat_from_matrix(base[:3, :3]).tolist(),
+                                useFixedBase=True,
+                                flags=p.URDF_USE_SELF_COLLISION | p.URDF_USE_INERTIA_FROM_FILE, **c)
+        self.link_names = {-1: "base_link"}
+        self.joint_idx = []
+        name_to_idx = {}
+        for i in range(p.getNumJoints(self.robot, **c)):
+            info = p.getJointInfo(self.robot, i, **c)
+            name_to_idx[info[1].decode()] = i
+            self.link_names[i] = info[12].decode()
+        self.joint_idx = [name_to_idx[n] for n in self.arm.joint_names]
+        self.tcp_link = next(i for i, n in self.link_names.items() if n == self.arm.tip_link)
+        # pedestal and build plate
+        o = self.part_frame[:3, 3]
+        q = _quat_from_matrix(self.part_frame[:3, :3]).tolist()
+        sx, sy, sz = plate_size
+        centre = self.part_frame @ np.array([0.0, 0.0, -sz / 2, 1.0])
+        self.plate = p.createMultiBody(
+            0, p.createCollisionShape(p.GEOM_BOX, halfExtents=[sx / 2, sy / 2, sz / 2], **c),
+            p.createVisualShape(p.GEOM_BOX, halfExtents=[sx / 2, sy / 2, sz / 2],
+                                rgbaColor=[0.55, 0.57, 0.6, 1], **c),
+            basePosition=centre[:3].tolist(), baseOrientation=q, **c)
+        hp = max((o[2] - sz) / 2, 0.005)
+        self.pedestal = p.createMultiBody(
+            0, p.createCollisionShape(p.GEOM_BOX, halfExtents=[sx / 2 - 0.02, sy / 2 - 0.02, hp], **c),
+            p.createVisualShape(p.GEOM_BOX, halfExtents=[sx / 2 - 0.02, sy / 2 - 0.02, hp],
+                                rgbaColor=[0.3, 0.32, 0.36, 1], **c),
+            basePosition=[centre[0], centre[1], hp], baseOrientation=q, **c)
+        self.plate_size = plate_size
+        self.body_names = {self.floor: "floor", self.plate: "build plate", self.pedestal: "pedestal"}
+        self.chunks: list[Chunk] = []
+        self.set_joints(self.arm.q_home)
+        self.ignored_pairs = self._disable_resting_contacts()
+
+    # -------------------------------------------------------------- basics
+    def close(self):
+        try:
+            self.p.disconnect(self.cid)
+        except Exception:
+            pass
+
+    def set_joints(self, q):
+        for i, v in zip(self.joint_idx, q):
+            self.p.resetJointState(self.robot, i, float(v), 0.0, **self._c)
+
+    def joints(self):
+        st = self.p.getJointStates(self.robot, self.joint_idx, **self._c)
+        return np.array([s[0] for s in st]), np.array([s[3] for s in st])
+
+    def tcp_world(self):
+        ls = self.p.getLinkState(self.robot, self.tcp_link, computeForwardKinematics=1, **self._c)
+        return np.array(ls[4])
+
+    def to_part(self, pw):
+        R, o = self.part_frame[:3, :3], self.part_frame[:3, 3]
+        return (np.asarray(pw) - o) @ R
+
+    def _pair(self, cp):
+        a = self.link_names.get(cp[3], str(cp[3]))
+        if cp[2] == self.robot:
+            return (a, self.link_names.get(cp[4], str(cp[4])))
+        return (a, self.body_names.get(cp[2], "deposit"))
+
+    def _disable_resting_contacts(self):
+        """Pairs that touch at the home pose (neighbouring links whose
+        collision hulls overlap, the torch on the flange, the base on the
+        floor) are not collisions. Switch them off and report them."""
+        p, c = self.p, self._c
+        ignored = set()
+        # links joined by a joint, directly or through massless frames, never collide
+        parent = {i: p.getJointInfo(self.robot, i, **c)[16] for i in range(p.getNumJoints(self.robot, **c))}
+        for i, par in parent.items():
+            p.setCollisionFilterPair(self.robot, self.robot, i, par, 0, **c)
+            if par in parent:
+                p.setCollisionFilterPair(self.robot, self.robot, i, parent[par], 0, **c)
+        p.performCollisionDetection(**c)
+        for cp in p.getContactPoints(bodyA=self.robot, **c):
+            if cp[8] > 0.0:
+                continue
+            ignored.add(self._pair(cp))
+            p.setCollisionFilterPair(self.robot, cp[2], cp[3], cp[4], 0, **c)
+        return sorted(ignored)
+
+    def collisions(self, margin=0.0):
+        """Current penetrating contacts of the robot as (link, other, depth)."""
+        p, c = self.p, self._c
+        p.performCollisionDetection(**c)
+        out = []
+        for cp in p.getContactPoints(bodyA=self.robot, **c):
+            if cp[8] <= -margin:
+                out.append((*self._pair(cp), float(-cp[8])))
+        return out
+
+    # ------------------------------------------------------------- deposit
+    def plan_deposit(self, traj: Trajectory, bead_width, layer_height, chunk_length=0.01):
+        """Cut the arc-on path into boxes of at most chunk_length."""
+        self.clear_deposit()
+        self.chunks = []
+        arc = traj.arc[:-1]
+        i, N = 0, len(traj.t) - 1
+        while i < N:
+            if not arc[i]:
+                i += 1
+                continue
+            a = traj.pos[i]
+            j = i
+            d0 = None
+            while j < N and arc[j] and traj.layer[j] == traj.layer[i]:
+                seg = traj.pos[j + 1] - traj.pos[j]
+                n = np.linalg.norm(seg)
+                if n > 1e-9:
+                    if d0 is None:
+                        d0 = seg / n
+                    elif (seg / n) @ d0 < np.cos(np.deg2rad(4.0)):
+                        break
+                    if np.linalg.norm(traj.pos[j + 1] - a) > chunk_length + 1e-9 and j > i:
+                        break
+                j += 1
+            b = traj.pos[j]
+            L = np.linalg.norm(b - a)
+            if L > 1e-9:
+                mid = 0.5 * (a + b)
+                self.chunks.append(Chunk(
+                    centre=np.array([mid[0], mid[1], mid[2] - layer_height / 2]),
+                    half=np.array([L / 2 + 0.15 * bead_width, bead_width / 2, layer_height / 2]),
+                    yaw=float(np.arctan2(b[1] - a[1], b[0] - a[0])), t_done=float(traj.t[j]),
+                    layer=int(traj.layer[i])))
+            i = max(j, i + 1)
+        return self.chunks
+
+    def clear_deposit(self):
+        for ch in self.chunks:
+            if ch.body >= 0:
+                self.p.removeBody(ch.body, **self._c)
+                ch.body = -1
+
+    def deposit_until(self, t):
+        """Create the bodies of every chunk finished by time t."""
+        p, c = self.p, self._c
+        Rp = self.part_frame[:3, :3]
+        for ch in self.chunks:
+            if ch.body >= 0 or ch.t_done > t:
+                continue
+            cy, sy = np.cos(ch.yaw), np.sin(ch.yaw)
+            R = Rp @ np.array([[cy, -sy, 0], [sy, cy, 0], [0, 0, 1.0]])
+            pos = self.part_frame @ np.r_[ch.centre, 1.0]
+            col = p.createCollisionShape(p.GEOM_BOX, halfExtents=ch.half.tolist(), **c)
+            vis = p.createVisualShape(p.GEOM_BOX, halfExtents=ch.half.tolist(),
+                                      rgbaColor=[0.75, 0.75, 0.78, 1], **c)
+            ch.body = p.createMultiBody(0, col, vis, basePosition=pos[:3].tolist(),
+                                        baseOrientation=_quat_from_matrix(R).tolist(), **c)
+
+    def colour_deposit(self, values, vmin, vmax, cmap="inferno"):
+        """Colour the existing chunks by one value each (NaN = leave grey)."""
+        import matplotlib
+        cm = matplotlib.colormaps[cmap]
+        for ch, v in zip(self.chunks, values):
+            if ch.body < 0 or not np.isfinite(v):
+                continue
+            rgba = list(cm(float(np.clip((v - vmin) / (vmax - vmin), 0, 1))))
+            self.p.changeVisualShape(ch.body, -1, rgbaColor=rgba[:3] + [1.0], **self._c)
+
+    # ------------------------------------------------------------ dynamics
+    def execute(self, traj: Trajectory, bead_width=None, layer_height=None, kp=0.3, kd=1.0,
+                dwell_settle=0.5, check_every=1) -> tuple[Trajectory, ExecutionStats]:
+        """Run the joint trajectory through the motors and return the motion
+        the arm actually performed, with tracking and collision statistics.
+
+        Long stand-stills (interpass dwells) are simulated for dwell_settle
+        seconds and then skipped; the clock still advances by the full dwell.
+        """
+        if traj.q is None:
+            raise ValueError("trajectory has no joint solution; run plan_robot_motion first")
+        p, c = self.p, self._c
+        if bead_width is not None:
+            self.plan_deposit(traj, bead_width, layer_height)
+        N = len(traj.t)
+        Q = traj.q
+        eff = np.where(self.arm.effort > 0, self.arm.effort, 1e4)
+        self.set_joints(Q[0])
+        q_act = np.zeros_like(Q)
+        tcp = np.zeros((N, 3))
+        q_act[0] = Q[0]
+        tcp[0] = self.to_part(self.tcp_world())
+        peak = np.zeros(self.arm.n)
+        stats = ExecutionStats(torque_limit=eff.tolist(), ignored_pairs=[list(x) for x in self.ignored_pairs])
+        seen = set()
+        steps = 0
+        for i in range(N - 1):
+            dti = traj.t[i + 1] - traj.t[i]
+            if dti <= 0:
+                q_act[i + 1], tcp[i + 1] = q_act[i], tcp[i]
+                continue
+            still = np.allclose(Q[i + 1], Q[i])
+            sim_t = min(dti, dwell_settle) if still else dti
+            n = max(1, int(round(sim_t / self.dt)))
+            qd = (Q[i + 1] - Q[i]) / dti
+            for k in range(1, n + 1):
+                s = k / n if not still else 1.0
+                p.setJointMotorControlArray(
+                    self.robot, self.joint_idx, p.POSITION_CONTROL,
+                    targetPositions=(Q[i] + s * (Q[i + 1] - Q[i])).tolist(),
+                    targetVelocities=qd.tolist(), forces=eff.tolist(),
+                    positionGains=[kp] * self.arm.n, velocityGains=[kd] * self.arm.n, **c)
+                p.stepSimulation(**c)
+            steps += n
+            qa, tau = self.joints()
+            q_act[i + 1] = qa
+            tcp[i + 1] = self.to_part(self.tcp_world())
+            np.maximum(peak, np.abs(tau), out=peak)
+            if self.chunks:
+                self.deposit_until(traj.t[i + 1])
+            if (i + 1) % check_every == 0:
+                for cp in p.getContactPoints(bodyA=self.robot, **c):
+                    # a real contact either penetrates or carries load (the
+                    # solver keeps a blocked arm at the surface, depth ~ 0)
+                    if cp[8] < -1e-4 or cp[9] > 1.0:
+                        pair = self._pair(cp)
+                        if pair not in seen:
+                            seen.add(pair)
+                            stats.collisions.append(dict(t=float(traj.t[i + 1]), link=pair[0], other=pair[1],
+                                                         depth=float(-cp[8]), force=float(cp[9]),
+                                                         layer=int(traj.layer[i + 1])))
+        err = np.linalg.norm(tcp - traj.pos, axis=1)
+        arc = np.r_[traj.arc[:-1], False] | np.r_[False, traj.arc[:-1]]
+        stats.max_tcp_error = float(err.max())
+        stats.rms_tcp_error = float(np.sqrt((err ** 2).mean()))
+        stats.max_tcp_error_arc_on = float(err[arc].max()) if arc.any() else 0.0
+        stats.max_joint_error_deg = float(np.degrees(np.abs(q_act - Q).max()))
+        stats.peak_torque = peak.tolist()
+        stats.peak_torque_fraction = float((peak / eff).max())
+        stats.sim_steps = steps
+        out = Trajectory(t=traj.t.copy(), pos=tcp, arc=traj.arc.copy(), layer=traj.layer.copy(),
+                         q=q_act, reachable=traj.reachable, info=dict(traj.info))
+        out.info.update(executed_by="pybullet", max_tcp_error=stats.max_tcp_error,
+                        max_tcp_error_arc_on=stats.max_tcp_error_arc_on)
+        return out, stats
+
+    # ----------------------------------------------------------- rendering
+    def render(self, width=640, height=480, target=None, distance=3.1, yaw=50.0, pitch=-18.0, fov=42.0):
+        """Off-screen RGB image (software renderer, works headless)."""
+        p, c = self.p, self._c
+        if target is None:
+            o = self.part_frame[:3, 3]
+            b = self.arm.base[:3, 3]
+            target = [0.5 * (o[0] + b[0]), 0.5 * (o[1] + b[1]), b[2] + 0.72]
+        view = p.computeViewMatrixFromYawPitchRoll(list(target), distance, yaw, pitch, 0, 2, **c)
+        proj = p.computeProjectionMatrixFOV(fov, width / height, 0.02, 20.0, **c)
+        img = p.getCameraImage(width, height, view, proj, renderer=p.ER_TINY_RENDERER,
+                               shadow=0, **c)
+        return np.reshape(np.asarray(img[2], dtype=np.uint8), (height, width, 4))[:, :, :3]
+
+    def render_pair(self, width=560, height=440):
+        """Overview of the cell next to a close-up of the part."""
+        done = [ch for ch in self.chunks if ch.body >= 0] or self.chunks
+        if done:
+            lo = np.min([ch.centre - ch.half.max() for ch in done], axis=0)
+            hi = np.max([ch.centre + ch.half.max() for ch in done], axis=0)
+        else:
+            lo, hi = np.array([-0.05, -0.05, 0.0]), np.array([0.05, 0.05, 0.02])
+        mid = self.part_frame @ np.r_[0.5 * (lo + hi), 1.0]
+        ext = float(np.linalg.norm(hi[:2] - lo[:2]))
+        a = self.render(width, height)
+        b = self.render(width, height, target=mid[:3].tolist(), distance=1.9 * ext + 0.22,
+                        yaw=30.0, pitch=-24.0, fov=40.0)
+        return np.concatenate([a, b], axis=1)

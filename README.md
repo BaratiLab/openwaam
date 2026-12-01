@@ -1,0 +1,178 @@
+# OpenWAAM
+
+Open-source, multi-scale simulation of wire arc additive manufacturing (WAAM):
+a free-surface melt-pool solver, part-scale thermal and distortion models, and
+the robot side (toolpaths, inverse kinematics, programs), coupled in one
+package.
+
+    process parameters ──► melt-pool model ──► bead width and height
+                                                     │
+              robot programs ◄── robot planner ◄── toolpath
+                                      │
+                                      ▼ actual torch motion
+                          part-scale thermal model ──► distortion and residual stress
+
+Pure Python on NumPy, SciPy and Numba, with an optional PyBullet robot cell.
+No external solver needed. MIT licence. Website: https://baratilab.github.io/openwaam/
+
+> **Status: research code, version 0.2.** The numerics are verified against
+> analytic solutions (see [docs/validation.md](docs/validation.md)). Nothing
+> has been validated against experiments yet. Read that page before trusting
+> a number.
+
+![Melt pool of a single steel bead](docs/images/meltpool_final.png)
+
+*One bead of ER70S-6 at 150 A, 20 V, 4.8 m/min wire, 480 mm/min travel after
+1.5 s (0.3 mm cells, ten minutes on two cores). The predicted bead is
+7.2 mm wide and 2.2 mm high.*
+
+![ABB IRB 2600 building a wall in PyBullet](docs/images/robot_cell.gif)
+
+*An ABB IRB 2600-12/1.65 building a ten-layer wall in PyBullet. The executed
+joint motion drives the thermal solver, and the deposit is coloured by the
+computed temperature (300 K dark to 1800 K bright).*
+
+| Robot plan | Thermal history | Distortion |
+|---|---|---|
+| ![](docs/images/robot_plan.png) | ![](docs/images/thermal_history.png) | ![](docs/images/distortion.png) |
+
+## What is in it
+
+**Melt-pool model** (`openwaam.meltpool`): what a commercial free-surface CFD
+code is used for in welding and WAAM studies, at the scale of one bead.
+
+- volume-of-fluid free surface (THINC/WLIC), incompressible Navier-Stokes
+- melting and solidification by the enthalpy method, mushy-zone drag
+- surface tension with height-function curvature, Marangoni convection
+- arc heat flux, arc pressure, analytical Lorentz force, buoyancy
+- convection, radiation and evaporation losses
+- wire feed as continuous surface deposition or as resolved droplets
+- 3-D with a symmetry plane, or a quick 2-D slice
+
+**Part-scale models** (`openwaam.partscale`)
+
+- transient conduction with element birth and a Goldak heat source that
+  follows the torch; interpass temperatures, cooling times, melt-pool size
+- distortion and residual stress by the layer-wise inherent strain method,
+  including release from the clamps
+
+**Robot side** (`openwaam.robot`)
+
+- bead model and step-over, toolpaths for walls, cylinders, raster-filled
+  blocks and STL outlines
+- an ABB IRB 2600-12/1.65 read from URDF (ROS-Industrial model), a UR10e and
+  a generic 6R arm; any serial-arm URDF loads through `UrdfArm`
+- torch-axis inverse kinematics, reach, joint-limit and joint-speed checks,
+  re-timing
+- **PyBullet cell** (`openwaam.robot.bullet`, `openwaam.cosim`): the joint
+  trajectory is executed against the arm's inertia, gravity and torque
+  limits; the executed motion drives the thermal solver; the part grows as
+  collision geometry behind the torch; frames render headless
+- ABB RAPID, G-code and joint-trajectory export
+
+## Install
+
+    git clone https://github.com/BaratiLab/openwaam
+    cd openwaam
+    pip install .              # core
+    pip install ".[bullet]"    # + PyBullet robot cell
+    pip install -e ".[all]"    # development: editable, tests, build tools
+    pytest -q                  # 27 verification tests, under a minute
+
+Python 3.10 or newer. The first run compiles the kernels (about 20 s, cached).
+PyBullet has no binary wheels for some Python versions and then builds from
+source, which takes several minutes and needs a C++ compiler.
+
+## Use
+
+Everything is driven by a case file. Six cases ship with the package and can
+be run by name:
+
+    openwaam cases                          # list them
+    openwaam cases wall > my_wall.yaml      # copy one to edit
+    openwaam robots
+
+    openwaam plan       cylinder_ur10e          # toolpath + robot, seconds
+    openwaam meltpool   single_bead             # one bead, ~10 min at 0.3 mm
+    openwaam run        wall                    # plan + thermal + distortion
+    openwaam run        wall_irb2600_pybullet   # IRB 2600 in PyBullet + thermal + distortion
+    openwaam run        calibrated_wall         # melt pool calibrates the bead first
+    openwaam run        my_wall.yaml -o out/my_wall
+
+Results go to `out/<name>/`: figures (PNG, GIFs of the melt pool and the robot
+cell), VTK files for ParaView, `program.mod`, `program.gcode`,
+`joint_trajectory.csv`, and `report.json` with every number.
+
+To put the robot in PyBullet, set `engine: pybullet` in the case:
+
+```yaml
+robot:
+  arm: abb_irb2600
+  engine: pybullet
+  part_position: [1.0, -0.06, 0.35]   # part origin in the robot base frame, m
+```
+
+The same from Python:
+
+```python
+from openwaam import Process, get_material
+from openwaam.meltpool import MeltPoolConfig, MeltPoolSim
+
+sim = MeltPoolSim(get_material("ER70S-6"),
+                  Process(current=150, voltage=20, wire_feed_speed=0.08, travel_speed=0.008),
+                  MeltPoolConfig(h=0.3e-3))
+sim.run(1.5)
+print(sim.bead_metrics())      # width, height, penetration, area
+sim.to_vtk("bead.vtk")
+```
+
+See `examples/python_api.py` for the robot and thermal side, and
+`openwaam.cosim.run_cosimulation` for PyBullet plus thermal in one call.
+
+## Layout
+
+    openwaam/
+      materials.py, process.py     shared inputs
+      meltpool/                    kernels.py (compiled numerics), solver.py
+      partscale/                   thermal.py, mechanics.py
+      robot/                       bead.py, toolpath.py, slicer.py, kinematics.py,
+                                   trajectory.py, export.py, bullet.py
+                                   data/abb_irb2600/ (URDF, meshes, NOTICE)
+      cosim.py                     PyBullet <-> thermal coupling
+      cases/                       built-in case files
+      pipeline.py, cli.py, viz.py, io_vtk.py
+    site/                          project website (GitHub Pages)
+    docs/theory.md                 equations and modelling choices
+    docs/validation.md             what is verified, what is not
+    examples/                      Python API example
+    tests/                         analytic verification
+
+## Limits worth knowing up front
+
+- Uniform grids, shared-memory parallelism only. Melt-pool runs are practical
+  at 0.25-0.4 mm cells for a few seconds of process time.
+- The arc is a set of Gaussian boundary conditions, not a plasma simulation.
+- Bead width and height depend on the contact-line model (`wetting`), and
+  penetration is under-predicted. See the validation page.
+- Distortion needs a calibrated inherent strain to be quantitative.
+- Material data are representative values. Replace them with your own.
+- Robot kinematics are the published model. Link masses, inertias and torque
+  limits are estimates, so tracking error and torques are indicative.
+- Exported robot programs are untested on hardware. Check them on your cell.
+
+## Roadmap
+
+Experimental validation on single beads and walls; geometric VOF with
+mass-consistent momentum; multigrid pressure solver;
+contact angle as a parameter; temperature-dependent property tables;
+positioner and external axes; collision checking; thermo-elasto-plastic
+mechanics; microstructure (cellular automaton) on the thermal history.
+
+## Acknowledgement
+
+The scope follows the multi-scale structure of WAAM simulation described in
+the review by Chen et al., *Int. J. Extrem. Manuf.* 7 (2025) 022016. OpenWAAM
+is an independent project and is not affiliated with any commercial CFD
+product or robot manufacturer. The IRB 2600 description is derived from the
+ROS-Industrial `abb_irb2600_support` package (Apache 2.0); see
+`openwaam/robot/data/abb_irb2600/NOTICE`.

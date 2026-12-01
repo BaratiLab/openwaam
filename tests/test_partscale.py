@@ -1,0 +1,79 @@
+import numpy as np
+import pytest
+
+from openwaam import Process, get_material
+from openwaam.partscale import InherentStrainModel, ThermalConfig, ThermalModel
+from openwaam.robot import BeadModel, Toolpath, plan_tcp_trajectory
+
+STEEL = get_material("ER70S-6")
+
+
+def test_rosenthal_thick_plate():
+    """Moving point source on a thick plate (Rosenthal 1946)."""
+    mat = STEEL.with_(cp_liquid=650.0, k_liquid=30.0, latent_fusion=0.0, emissivity=0.0)
+    P, v = 1000.0, 5e-3
+    proc = Process(current=100, voltage=10, efficiency=1.0, travel_speed=v)
+    tp = Toolpath(travel_speed=v)
+    tp.weld([[0, 0, 0], [0.05, 0, 0]])
+    tr = plan_tcp_trajectory(tp, ds=1e-3, accel=100)
+    cfg = ThermalConfig(voxel=1e-3, voxel_z=1e-3, substrate_thickness=18e-3, substrate_margin=22e-3,
+                        deposit=False, h_conv=0, h_base=0, goldak_a=1.5e-3, goldak_b=1.5e-3,
+                        goldak_cf=1.5e-3, goldak_cr=1.5e-3, goldak_ff=1.0, final_cooling=0)
+    m = ThermalModel(mat, proc, tr, 6e-3, 2e-3, cfg)
+    m.run(t_end=tr.t[-1] - 0.2, verbose=False)
+    k = 30.0
+    a = k / (mat.rho * mat.cp_solid)
+    xt = tr.position(m.t)[0]
+    X, Y, Z = np.meshgrid(m.centres(0), m.centres(1), m.centres(2), indexing="ij")
+    xi = X - xt
+    R = np.sqrt(xi ** 2 + Y ** 2 + Z ** 2)
+    exact = 300 + P / (2 * np.pi * k * R) * np.exp(-v * (xi + R) / (2 * a))
+    sel = (R > 5e-3) & (R < 15e-3) & (Z > -10e-3)
+    err = np.abs(m.T - exact)[sel] / (exact[sel] - 300 + 50)
+    assert err.mean() < 0.01
+    assert err.max() < 0.08
+    assert m.stored_energy() == pytest.approx(m.energy_in, rel=1e-6)   # adiabatic: nothing lost
+
+
+def test_energy_balance_with_deposition():
+    proc = Process()
+    bead = BeadModel.from_process(proc)
+    tp = Toolpath.wall(0.03, 2, bead.layer_height_wall(), proc.travel_speed, bead, interpass_dwell=2.0)
+    tr = plan_tcp_trajectory(tp, ds=2e-3)
+    cfg = ThermalConfig(voxel=1.5e-3, substrate_thickness=6e-3, substrate_margin=8e-3, final_cooling=2.0)
+    m = ThermalModel(STEEL, proc, tr, bead.width, tp.layer_height, cfg)
+    m.run(verbose=False)
+    s = m.summary()
+    assert s["peak_temperature"] > STEEL.T_liquidus
+    assert s["deposited_volume"] > 0
+    # arc energy in = stored + lost, less the enthalpy still owed for the last voxels born
+    assert m.energy_in == pytest.approx(m.stored_energy() + m.energy_lost - m._debt, rel=1e-6)
+    assert m._debt < 0.02 * m.energy_in
+    assert 1 in m.interpass and m.interpass[1] > cfg.T_ambient
+
+
+def test_patch_uniform_shrinkage_is_stress_free():
+    act = np.ones((4, 3, 3), bool)
+    grp = np.zeros(act.shape, int)
+    fem = InherentStrainModel(STEEL, act, grp, (2e-3, 2e-3, 1e-3), inherent_strain=(-1e-3,) * 3)
+    r = fem.run(clamp="corners")
+    assert r.von_mises(r.stress).max() < 1.0            # Pa
+    assert np.abs(r.u).max() == pytest.approx(8e-6, rel=1e-6)
+
+
+@pytest.mark.parametrize("ne,n1,n2", [(50, 1, 2), (50, 2, 4)])
+def test_bimetal_strip_curvature(ne, n1, n2):
+    """Layer with shrinkage e on a strip: curvature 6 e h1 h2 / (h1 + h2)^3."""
+    L, h1, h2, e = 0.1, 2e-3, 4e-3, -1e-3
+    act = np.ones((ne, 1, n1 + n2), bool)
+    grp = -np.ones(act.shape, int)
+    grp[:, :, n2:] = 0
+    fem = InherentStrainModel(STEEL.with_(poisson=0.0), act, grp, (L / ne, 2e-3, h1 / n1),
+                              inherent_strain=(e, 0, 0))
+    r = fem.run(clamp="bottom")
+    x = np.arange(ne + 1) * L / ne
+    c = (x > 0.25 * L) & (x < 0.75 * L)
+    kap = 2 * np.polyfit(x[c], r.u[:, 0, 0, 2][c], 2)[0]
+    assert abs(kap) == pytest.approx(abs(6 * e * h1 * h2 / (h1 + h2) ** 3), rel=0.01)
+    # while clamped the layer carries E * e
+    assert r.von_mises(r.stress_clamped).max() == pytest.approx(STEEL.youngs * abs(e), rel=0.01)

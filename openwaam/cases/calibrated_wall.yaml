@@ -1,0 +1,38 @@
+# Full chain: the melt-pool model predicts the bead cross-section, which sets
+# layer height and voxel bead size for the robot plan and the part-scale models.
+# Run with:  openwaam run calibrated_wall
+name: calibrated_wall
+material: ER70S-6
+process:
+  current: 150
+  voltage: 20
+  efficiency: 0.8
+  wire_feed_speed: 0.08
+  wire_diameter: 0.0012
+  travel_speed: 0.008
+bead:
+  source: meltpool
+meltpool:
+  enabled: true
+  time: 1.5               # short on purpose; see single_bead.yaml
+  frames: 12
+  h: 0.0003
+  lx: 0.026
+  ly: 0.006
+  lz: 0.009
+  substrate_thickness: 0.004
+  torch_x0: 0.005
+part:
+  type: wall
+  length: 0.12
+  layers: 10
+  interpass_dwell: 30
+robot:
+  arm: generic_6r
+  part_position: [1.0, -0.06, 0.3]
+thermal:
+  voxel: 0.001
+  substrate_thickness: 0.010
+  final_cooling: 120
+distortion:
+  coarsen: [3, 3, 1]

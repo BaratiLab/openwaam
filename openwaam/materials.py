@@ -1,0 +1,100 @@
+"""Material property database.
+
+Values are representative literature figures for the alloy families, rounded,
+and intended as starting points. Check them against data for your own wire and
+heat before using results quantitatively. All units SI (K, kg, m, s).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+
+import numpy as np
+
+
+@dataclass(frozen=True)
+class Material:
+    name: str
+    rho: float            # density, kg/m3 (single value used for solid and liquid)
+    cp_solid: float       # J/kg/K
+    cp_liquid: float      # J/kg/K
+    k_solid: float        # W/m/K
+    k_liquid: float       # W/m/K
+    T_solidus: float      # K
+    T_liquidus: float     # K
+    latent_fusion: float  # J/kg
+    viscosity: float      # Pa s (liquid)
+    surface_tension: float     # N/m at liquidus
+    dsigma_dT: float      # N/m/K
+    expansion: float      # volumetric thermal expansion of the liquid, 1/K
+    T_boil: float         # K
+    latent_vapor: float   # J/kg
+    molar_mass: float     # kg/mol
+    emissivity: float
+    # solid mechanics (room temperature)
+    youngs: float         # Pa
+    poisson: float
+    cte: float            # linear thermal expansion, 1/K
+    yield_stress: float   # Pa
+
+    def with_(self, **kw) -> "Material":
+        return replace(self, **kw)
+
+    # -- enthalpy helpers (specific enthalpy, reference h(0 K) = 0) ----------
+    @property
+    def cp_mushy(self) -> float:
+        return 0.5 * (self.cp_solid + self.cp_liquid) + self.latent_fusion / (
+            self.T_liquidus - self.T_solidus)
+
+    def enthalpy(self, T):
+        T = np.asarray(T, dtype=float)
+        hs = self.cp_solid * self.T_solidus
+        hl = hs + self.cp_mushy * (self.T_liquidus - self.T_solidus)
+        return np.where(
+            T <= self.T_solidus, self.cp_solid * T,
+            np.where(T >= self.T_liquidus, hl + self.cp_liquid * (T - self.T_liquidus),
+                     hs + self.cp_mushy * (T - self.T_solidus)))
+
+    def thermal_array(self) -> np.ndarray:
+        """Packed parameters for the compiled kernels."""
+        return np.array([self.rho, self.cp_solid, self.cp_liquid, self.T_solidus,
+                         self.T_liquidus, self.latent_fusion, self.k_solid,
+                         self.k_liquid], dtype=np.float64)
+
+
+MATERIALS: dict[str, Material] = {
+    "ER70S-6": Material(
+        name="ER70S-6 mild steel", rho=7200.0, cp_solid=650.0, cp_liquid=800.0,
+        k_solid=30.0, k_liquid=35.0, T_solidus=1750.0, T_liquidus=1800.0,
+        latent_fusion=2.7e5, viscosity=6.0e-3, surface_tension=1.2,
+        dsigma_dT=-3.5e-4, expansion=1.0e-4, T_boil=3100.0, latent_vapor=6.1e6,
+        molar_mass=0.0558, emissivity=0.4, youngs=200e9, poisson=0.30,
+        cte=1.3e-5, yield_stress=400e6),
+    "316L": Material(
+        name="316L stainless steel", rho=7300.0, cp_solid=600.0, cp_liquid=775.0,
+        k_solid=25.0, k_liquid=30.0, T_solidus=1658.0, T_liquidus=1723.0,
+        latent_fusion=2.7e5, viscosity=6.0e-3, surface_tension=1.5,
+        dsigma_dT=-4.0e-4, expansion=1.0e-4, T_boil=3090.0, latent_vapor=6.1e6,
+        molar_mass=0.0558, emissivity=0.4, youngs=193e9, poisson=0.30,
+        cte=1.7e-5, yield_stress=300e6),
+    "Ti-6Al-4V": Material(
+        name="Ti-6Al-4V", rho=4200.0, cp_solid=670.0, cp_liquid=830.0,
+        k_solid=15.0, k_liquid=30.0, T_solidus=1878.0, T_liquidus=1928.0,
+        latent_fusion=2.86e5, viscosity=4.0e-3, surface_tension=1.5,
+        dsigma_dT=-2.6e-4, expansion=8.0e-5, T_boil=3560.0, latent_vapor=9.8e6,
+        molar_mass=0.0446, emissivity=0.4, youngs=110e9, poisson=0.34,
+        cte=9.0e-6, yield_stress=880e6),
+    "Al-5356": Material(
+        name="Al-5356 (Al-Mg)", rho=2500.0, cp_solid=1000.0, cp_liquid=1150.0,
+        k_solid=120.0, k_liquid=90.0, T_solidus=847.0, T_liquidus=908.0,
+        latent_fusion=3.9e5, viscosity=1.2e-3, surface_tension=0.87,
+        dsigma_dT=-1.5e-4, expansion=1.2e-4, T_boil=2700.0, latent_vapor=1.07e7,
+        molar_mass=0.027, emissivity=0.2, youngs=70e9, poisson=0.33,
+        cte=2.4e-5, yield_stress=130e6),
+}
+
+
+def get_material(name: str) -> Material:
+    try:
+        return MATERIALS[name]
+    except KeyError:
+        raise KeyError(f"unknown material {name!r}; available: {sorted(MATERIALS)}") from None

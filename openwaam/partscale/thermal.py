@@ -1,0 +1,431 @@
+"""Part-scale transient thermal model of a WAAM build.
+
+Finite-volume heat conduction on a voxel grid. Voxels of the part are switched
+on as the torch passes ("element birth"), a Goldak double-ellipsoid source
+follows the torch, and every exposed face loses heat by convection and
+radiation. Enthalpy formulation, so latent heat is handled exactly.
+
+The torch follows a ``Trajectory`` from ``openwaam.robot``, which is the link
+to the robot side: if the robot slows down in a corner or waits between
+layers, the thermal model sees exactly that.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+from numba import njit, prange
+
+from ..materials import Material
+from ..process import Process
+
+SB = 5.670374e-8
+NEVER = 1e30
+
+
+@dataclass
+class ThermalConfig:
+    voxel: float = 1.0e-3                 # in-plane voxel size
+    voxel_z: float | None = None          # default: layer height / round(layer height / voxel)
+    substrate_thickness: float = 10e-3
+    substrate_margin: float = 20e-3       # plate extends this far beyond the part in x and y
+    substrate_size: tuple | None = None   # (lx, ly) overrides the margin
+    T_ambient: float = 300.0
+    T_substrate: float = 300.0            # preheat
+    h_conv: float = 15.0                  # W/m2/K on free surfaces
+    h_base: float = 200.0                 # W/m2/K under the plate (fixture contact)
+    deposit: bool = True                  # False: heat source only, no material added
+    deposit_superheat: float = 100.0      # new metal arrives at liquidus + this
+    # Goldak double ellipsoid; None -> derived from the bead size
+    goldak_a: float | None = None         # half width
+    goldak_b: float | None = None         # depth
+    goldak_cf: float | None = None        # front length
+    goldak_cr: float | None = None        # rear length
+    goldak_ff: float = 0.6
+    dt_safety: float = 0.9
+    monitor_dt: float = 0.25              # interval for probes and melt-pool size
+    cooling_window: tuple = (1073.15, 773.15)   # t8/5 by default
+    final_cooling: float = 60.0           # extra simulated time after the last move
+    probes: dict = field(default_factory=dict)  # name -> (x, y, z) in part coordinates
+
+
+@njit(cache=True)
+def _T_of_H(H, rho, cp_s, cp_l, Ts, Tl, L):
+    Hs = rho * cp_s * Ts
+    if H <= Hs:
+        return H / (rho * cp_s)
+    cm = 0.5 * (cp_s + cp_l) + L / (Tl - Ts)
+    Hl = Hs + rho * cm * (Tl - Ts)
+    if H < Hl:
+        return Ts + (H - Hs) / (rho * cm)
+    return Tl + (H - Hl) / (rho * cp_l)
+
+
+@njit(cache=True)
+def _H_of_T(T, rho, cp_s, cp_l, Ts, Tl, L):
+    if T <= Ts:
+        return rho * cp_s * T
+    cm = 0.5 * (cp_s + cp_l) + L / (Tl - Ts)
+    if T < Tl:
+        return rho * (cp_s * Ts + cm * (T - Ts))
+    return rho * (cp_s * Ts + cm * (Tl - Ts) + cp_l * (T - Tl))
+
+
+@njit(cache=True, parallel=True)
+def _step(H, T, active, t_act, kcond, dH, Tpeak, t_hi, t_cool, mat, d, origin, t, dt,
+          T_amb, h_conv, h_base, emis, H_dep,
+          torch, tangent, Q, ga, gb, gcf, gcr, gff, T_hi, T_lo):
+    """Advance one explicit step. Returns (newly activated voxels, heat lost J,
+    source heat actually delivered J)."""
+    nx, ny, nz = T.shape
+    rho, cp_s, cp_l, Ts, Tl, L, k_s, k_l = mat[0], mat[1], mat[2], mat[3], mat[4], mat[5], mat[6], mat[7]
+    dx, dy, dz = d[0], d[1], d[2]
+    # 1. element birth
+    new_i = np.zeros(nx, dtype=np.int64)
+    lost_arr = np.zeros(nx)
+    for i in prange(nx):
+        cnt = 0
+        for j in range(ny):
+            for k in range(nz):
+                if active[i, j, k] == 0 and t_act[i, j, k] <= t:
+                    active[i, j, k] = 1
+                    H[i, j, k] = H_dep
+                    T[i, j, k] = _T_of_H(H_dep, rho, cp_s, cp_l, Ts, Tl, L)
+                    cnt += 1
+        new_i[i] = cnt
+    # 2. conductivity
+    for i in prange(nx):
+        for j in range(ny):
+            for k in range(nz):
+                if active[i, j, k]:
+                    Tc = T[i, j, k]
+                    fl = 0.0 if Tc <= Ts else (1.0 if Tc >= Tl else (Tc - Ts) / (Tl - Ts))
+                    kcond[i, j, k] = k_s + fl * (k_l - k_s)
+    # 3. Goldak weights (normalised on the active voxels so the power is exact)
+    wsum = 0.0
+    if Q > 0.0:
+        i0 = max(0, int((torch[0] - 3 * max(gcf, gcr) - origin[0]) / dx))
+        i1 = min(nx, int((torch[0] + 3 * max(gcf, gcr) - origin[0]) / dx) + 2)
+        j0 = max(0, int((torch[1] - 3 * max(gcf, gcr) - origin[1]) / dy))
+        j1 = min(ny, int((torch[1] + 3 * max(gcf, gcr) - origin[1]) / dy) + 2)
+        k0 = max(0, int((torch[2] - 3 * gb - origin[2]) / dz))
+        k1 = min(nz, int((torch[2] + gb - origin[2]) / dz) + 2)
+        for i in range(i0, i1):
+            for j in range(j0, j1):
+                for k in range(k0, k1):
+                    if active[i, j, k]:
+                        rx = origin[0] + (i + 0.5) * dx - torch[0]
+                        ry = origin[1] + (j + 0.5) * dy - torch[1]
+                        rz = origin[2] + (k + 0.5) * dz - torch[2]
+                        xi = rx * tangent[0] + ry * tangent[1]
+                        eta = -rx * tangent[1] + ry * tangent[0]
+                        if xi >= 0.0:
+                            w = gff / gcf * np.exp(-3.0 * xi * xi / (gcf * gcf))
+                        else:
+                            w = (2.0 - gff) / gcr * np.exp(-3.0 * xi * xi / (gcr * gcr))
+                        w *= np.exp(-3.0 * eta * eta / (ga * ga) - 3.0 * rz * rz / (gb * gb))
+                        dH[i, j, k] = w
+                        wsum += w
+    else:
+        i0 = i1 = j0 = j1 = k0 = k1 = 0
+    qscale = Q / (wsum * dx * dy * dz) if wsum > 0.0 else 0.0
+    # 4. conduction, losses, source
+    idx2, idy2, idz2 = 1.0 / (dx * dx), 1.0 / (dy * dy), 1.0 / (dz * dz)
+    for i in prange(nx):
+        lost_i = 0.0
+        for j in range(ny):
+            for k in range(nz):
+                if active[i, j, k] == 0:
+                    continue
+                Tc = T[i, j, k]
+                kc = kcond[i, j, k]
+                s = 0.0
+                qs = h_conv * (Tc - T_amb) + emis * SB * (Tc ** 4 - T_amb ** 4)
+                if i > 0 and active[i - 1, j, k]:
+                    kn = kcond[i - 1, j, k]
+                    s += 2 * kc * kn / (kc + kn) * (T[i - 1, j, k] - Tc) * idx2
+                else:
+                    s -= qs / dx
+                    lost_i += qs * dy * dz
+                if i < nx - 1 and active[i + 1, j, k]:
+                    kn = kcond[i + 1, j, k]
+                    s += 2 * kc * kn / (kc + kn) * (T[i + 1, j, k] - Tc) * idx2
+                else:
+                    s -= qs / dx
+                    lost_i += qs * dy * dz
+                if j > 0 and active[i, j - 1, k]:
+                    kn = kcond[i, j - 1, k]
+                    s += 2 * kc * kn / (kc + kn) * (T[i, j - 1, k] - Tc) * idy2
+                else:
+                    s -= qs / dy
+                    lost_i += qs * dx * dz
+                if j < ny - 1 and active[i, j + 1, k]:
+                    kn = kcond[i, j + 1, k]
+                    s += 2 * kc * kn / (kc + kn) * (T[i, j + 1, k] - Tc) * idy2
+                else:
+                    s -= qs / dy
+                    lost_i += qs * dx * dz
+                if k > 0 and active[i, j, k - 1]:
+                    kn = kcond[i, j, k - 1]
+                    s += 2 * kc * kn / (kc + kn) * (T[i, j, k - 1] - Tc) * idz2
+                elif k == 0:
+                    qb = h_base * (Tc - T_amb)
+                    s -= qb / dz
+                    lost_i += qb * dx * dy
+                else:
+                    s -= qs / dz
+                    lost_i += qs * dx * dy
+                if k < nz - 1 and active[i, j, k + 1]:
+                    kn = kcond[i, j, k + 1]
+                    s += 2 * kc * kn / (kc + kn) * (T[i, j, k + 1] - Tc) * idz2
+                else:
+                    s -= qs / dz
+                    lost_i += qs * dx * dy
+                if i0 <= i < i1 and j0 <= j < j1 and k0 <= k < k1:
+                    s += qscale * dH[i, j, k]
+                H[i, j, k] += dt * s
+        lost_arr[i] = lost_i
+    # 5. temperature and history
+    tn = t + dt
+    for i in prange(nx):
+        for j in range(ny):
+            for k in range(nz):
+                if active[i, j, k]:
+                    To = T[i, j, k]
+                    Tn = _T_of_H(H[i, j, k], rho, cp_s, cp_l, Ts, Tl, L)
+                    T[i, j, k] = Tn
+                    if Tn > Tpeak[i, j, k]:
+                        Tpeak[i, j, k] = Tn
+                    if To > T_hi and Tn <= T_hi:
+                        t_hi[i, j, k] = tn
+                    if To > T_lo and Tn <= T_lo and t_hi[i, j, k] > 0.0:
+                        t_cool[i, j, k] = tn - t_hi[i, j, k]
+    return new_i.sum(), lost_arr.sum() * dt, (Q * dt if wsum > 0.0 else 0.0)
+
+
+class ThermalModel:
+    def __init__(self, material: Material, process: Process, trajectory, bead_width: float,
+                 layer_height: float, cfg: ThermalConfig | None = None):
+        self.mat, self.proc, self.traj = material, process, trajectory
+        self.cfg = cfg = cfg or ThermalConfig()
+        self.bead_width, self.layer_height = bead_width, layer_height
+        dx = dy = cfg.voxel
+        dz = cfg.voxel_z or layer_height / max(1, round(layer_height / cfg.voxel))
+        self.d = np.array([dx, dy, dz])
+
+        arc = trajectory.arc[:-1]
+        pw = trajectory.pos[:-1][arc] if arc.any() else trajectory.pos
+        pw = np.vstack([pw, trajectory.pos[1:][arc]]) if arc.any() else pw
+        lo, hi = pw.min(axis=0), pw.max(axis=0)
+        if cfg.substrate_size is not None:
+            c = 0.5 * (lo[:2] + hi[:2])
+            x0, y0 = c - 0.5 * np.asarray(cfg.substrate_size)
+            x1, y1 = c + 0.5 * np.asarray(cfg.substrate_size)
+        else:
+            m = cfg.substrate_margin + 0.5 * bead_width
+            x0, y0 = lo[:2] - m
+            x1, y1 = hi[:2] + m
+        ztop = hi[2] if cfg.deposit else 0.0
+        self.nsub = max(1, int(round(cfg.substrate_thickness / dz)))
+        self.origin = np.array([x0, y0, -self.nsub * dz])
+        self.nx = int(np.ceil((x1 - x0) / dx))
+        self.ny = int(np.ceil((y1 - y0) / dy))
+        self.nz = self.nsub + (int(np.ceil(ztop / dz - 1e-9)) if cfg.deposit else 0)
+        shp = (self.nx, self.ny, self.nz)
+
+        self.T = np.full(shp, cfg.T_ambient)
+        self.T[:, :, : self.nsub] = cfg.T_substrate
+        self.active = np.zeros(shp, dtype=np.uint8)
+        self.active[:, :, : self.nsub] = 1
+        self.t_act = np.full(shp, NEVER)
+        self.t_act[:, :, : self.nsub] = -NEVER
+        self.layer_of = np.full(shp, -1, dtype=np.int32)
+        if cfg.deposit:
+            self._activation_schedule()
+        m = self.m = material.thermal_array()
+        self._Hfun = lambda T: _H_of_T(float(T), *m[:6])
+        self.H = np.zeros(shp)
+        self.H[:, :, : self.nsub] = self._Hfun(cfg.T_substrate)
+        self.Tpeak = self.T.copy()
+        self.t_hi = np.zeros(shp)
+        self.t_cool = np.zeros(shp)
+        self._k = np.zeros(shp)
+        self._dH = np.zeros(shp)
+        self.T_dep = material.T_liquidus + cfg.deposit_superheat
+        self.H_dep = self._Hfun(self.T_dep)
+        self._dh_dep = (self.H_dep - self._Hfun(cfg.T_ambient)) * float(np.prod(self.d))
+
+        a = cfg.goldak_a or 0.6 * bead_width
+        self.goldak = dict(a=a, b=cfg.goldak_b or max(1.5 * layer_height, 2 * dz),
+                           cf=cfg.goldak_cf or a, cr=cfg.goldak_cr or 2.5 * a, ff=cfg.goldak_ff)
+        alpha_max = max(material.k_solid / (material.rho * material.cp_solid),
+                        material.k_liquid / (material.rho * material.cp_liquid))
+        self.dt = cfg.dt_safety * 0.5 / (alpha_max * (1 / dx ** 2 + 1 / dy ** 2 + 1 / dz ** 2))
+        self.t = 0.0
+        self._debt = 0.0
+        self.energy_in = 0.0
+        self.energy_lost = 0.0
+        self.history = dict(t=[], Tmax=[], pool_length=[], pool_width=[], pool_depth=[],
+                            pool_volume=[], n_active=[], torch=[])
+        self.probe_idx = {n: self._index(p) for n, p in cfg.probes.items()}
+        self.probe_T = {n: [] for n in cfg.probes}
+        self.interpass = {}
+        self._layer_starts = trajectory.layer_start_times()
+
+    # ------------------------------------------------------------ geometry
+    def _index(self, p):
+        i = np.floor((np.asarray(p, dtype=float) - self.origin) / self.d).astype(int)
+        return tuple(np.clip(i, 0, np.array(self.T.shape) - 1))
+
+    def centres(self, axis):
+        n = self.T.shape[axis]
+        return self.origin[axis] + (np.arange(n) + 0.5) * self.d[axis]
+
+    def _activation_schedule(self):
+        """Voxel birth times: a voxel is born when the torch passes the nearest
+        point of a bead whose w x layer_height cross-section contains it."""
+        tr = self.traj
+        dx, dy, dz = self.d
+        hw = 0.5 * self.bead_width
+        xs, ys = self.centres(0), self.centres(1)
+        for n in np.nonzero(tr.arc[:-1])[0]:
+            a, b = tr.pos[n], tr.pos[n + 1]
+            ta, tb = tr.t[n], tr.t[n + 1]
+            i0 = max(0, int((min(a[0], b[0]) - hw - self.origin[0]) / dx))
+            i1 = min(self.nx, int((max(a[0], b[0]) + hw - self.origin[0]) / dx) + 1)
+            j0 = max(0, int((min(a[1], b[1]) - hw - self.origin[1]) / dy))
+            j1 = min(self.ny, int((max(a[1], b[1]) + hw - self.origin[1]) / dy) + 1)
+            zt = max(a[2], b[2])
+            k1 = min(self.nz, int(round((zt - self.origin[2]) / dz)))
+            k0 = max(self.nsub, int(round((zt - self.layer_height - self.origin[2]) / dz)))
+            if i1 <= i0 or j1 <= j0 or k1 <= k0:
+                continue
+            X, Y = np.meshgrid(xs[i0:i1], ys[j0:j1], indexing="ij")
+            ab = b[:2] - a[:2]
+            L2 = ab @ ab
+            s = np.clip(((X - a[0]) * ab[0] + (Y - a[1]) * ab[1]) / L2, 0, 1) if L2 > 0 else np.zeros_like(X)
+            dist = np.hypot(X - (a[0] + s * ab[0]), Y - (a[1] + s * ab[1]))
+            tt = np.where(dist <= hw, ta + s * (tb - ta), NEVER)
+            blk = self.t_act[i0:i1, j0:j1, k0:k1]
+            new = tt[:, :, None] < blk
+            blk[new] = np.broadcast_to(tt[:, :, None], blk.shape)[new]
+            self.layer_of[i0:i1, j0:j1, k0:k1][new] = tr.layer[n]
+
+    # ------------------------------------------------------------- running
+    def _torch_state(self, t):
+        tr = self.traj
+        i = int(np.clip(np.searchsorted(tr.t, t, side="right") - 1, 0, len(tr.t) - 2))
+        on = bool(tr.arc[i]) and t < tr.t[-1]
+        p = tr.position(t)
+        dvec = tr.pos[i + 1] - tr.pos[i]
+        n = np.hypot(dvec[0], dvec[1])
+        tang = dvec[:2] / n if n > 1e-12 else np.array([1.0, 0.0])
+        return p, tang, on
+
+    def run(self, t_end=None, verbose=True, snapshot_times=(), snapshot_cb=None):
+        cfg, g = self.cfg, self.goldak
+        t_end = (self.traj.duration + cfg.final_cooling) if t_end is None else t_end
+        next_mon = self.t
+        snaps = sorted(snapshot_times)
+        pending_layers = sorted((t, k) for k, t in self._layer_starts.items())
+        nstep = 0
+        while self.t < t_end - 1e-12:
+            dt = min(self.dt, t_end - self.t)
+            p, tang, on = self._torch_state(self.t)
+            # interpass temperature: surface under the arc start point, just before the layer starts
+            while pending_layers and pending_layers[0][0] <= self.t + dt:
+                tl, k = pending_layers.pop(0)
+                ps = self.traj.position(tl)
+                idx = self._index([ps[0], ps[1], ps[2] - self.layer_height - 0.5 * self.d[2]])
+                if self.active[idx]:
+                    self.interpass[k] = float(self.T[idx])
+            # Energy bookkeeping: the arc delivers power * dt. Part of it is the
+            # enthalpy of the metal born this step (hot voxels appear with it
+            # already inside); the Goldak source carries the remainder.
+            Q = pay = 0.0
+            if on:
+                want = self.proc.power * dt
+                pay = min(self._debt, want)
+                self._debt -= pay
+                Q = (want - pay) / dt
+            n_new, lost, delivered = _step(self.H, self.T, self.active, self.t_act, self._k, self._dH,
+                                self.Tpeak, self.t_hi, self.t_cool, self.m, self.d, self.origin,
+                                self.t, dt, cfg.T_ambient, cfg.h_conv, cfg.h_base,
+                                self.mat.emissivity, self.H_dep, p, tang, Q, g["a"], g["b"],
+                                g["cf"], g["cr"], g["ff"], cfg.cooling_window[0],
+                                cfg.cooling_window[1])
+            self._debt += n_new * self._dh_dep
+            self.energy_in += pay + delivered
+            self.energy_lost += lost
+            self.t += dt
+            nstep += 1
+            if self.t >= next_mon:
+                self._monitor(p)
+                next_mon += cfg.monitor_dt
+                if verbose and len(self.history["t"]) % max(1, int(10 / cfg.monitor_dt)) == 0:
+                    h = self.history
+                    print(f"t={self.t:8.1f}/{t_end:.0f} s  Tmax={h['Tmax'][-1]:6.0f} K  "
+                          f"pool L/W/D = {h['pool_length'][-1]*1e3:5.1f}/{h['pool_width'][-1]*1e3:4.1f}/"
+                          f"{h['pool_depth'][-1]*1e3:4.1f} mm  active={h['n_active'][-1]}", flush=True)
+            while snaps and self.t >= snaps[0]:
+                ts = snaps.pop(0)
+                if snapshot_cb is not None:
+                    snapshot_cb(self, ts)
+        return self
+
+    def _monitor(self, torch):
+        h = self.history
+        act = self.active.astype(bool)
+        Ta = np.where(act, self.T, 0.0)
+        h["t"].append(self.t)
+        h["Tmax"].append(float(Ta.max()))
+        h["n_active"].append(int(act.sum()))
+        h["torch"].append(np.array(torch))
+        liq = Ta > self.mat.T_liquidus
+        if liq.any():
+            ii, jj, kk = np.nonzero(liq)
+            ex = np.array([np.ptp(ii) + 1, np.ptp(jj) + 1, np.ptp(kk) + 1]) * self.d
+            h["pool_length"].append(float(max(ex[0], ex[1])))
+            h["pool_width"].append(float(min(ex[0], ex[1])))
+            h["pool_depth"].append(float(ex[2]))
+            h["pool_volume"].append(float(liq.sum() * np.prod(self.d)))
+        else:
+            for kname in ("pool_length", "pool_width", "pool_depth", "pool_volume"):
+                h[kname].append(0.0)
+        for n, idx in self.probe_idx.items():
+            self.probe_T[n].append(float(self.T[idx]) if self.active[idx] else np.nan)
+
+    # -------------------------------------------------------------- output
+    def stored_energy(self):
+        """Enthalpy in the active voxels relative to everything at ambient, J."""
+        act = self.active.astype(bool)
+        return float((self.H[act] - self._Hfun(self.cfg.T_ambient)).sum() * np.prod(self.d))
+
+    def summary(self):
+        h = self.history
+        on = np.array(h["pool_volume"]) > 0
+        mean = lambda k: float(np.mean(np.array(h[k])[on])) if on.any() else 0.0
+        part = self.active.astype(bool)
+        part[:, :, : self.nsub] = False
+        tc = self.t_cool[part]
+        tc = tc[tc > 0]
+        return dict(
+            grid=(self.nx, self.ny, self.nz), voxel=self.d.tolist(), dt=self.dt,
+            simulated_time=self.t, deposited_volume=float(part.sum() * np.prod(self.d)),
+            peak_temperature=float(self.Tpeak[self.active.astype(bool)].max()),
+            mean_pool_length=mean("pool_length"), mean_pool_width=mean("pool_width"),
+            mean_pool_depth=mean("pool_depth"),
+            interpass_temperature={int(k): v for k, v in sorted(self.interpass.items())},
+            cooling_time_median=float(np.median(tc)) if tc.size else float("nan"),
+            cooling_window=list(self.cfg.cooling_window),
+            energy_in=self.energy_in, energy_lost=self.energy_lost,
+            final_max_temperature=float(np.where(self.active.astype(bool), self.T, 0).max()),
+        )
+
+    def to_vtk(self, path):
+        from ..io_vtk import write_vti_legacy
+        act = self.active.astype(bool)
+        return write_vti_legacy(path, self.origin, self.d, {
+            "active": act.astype(float), "temperature": np.where(act, self.T, self.cfg.T_ambient),
+            "peak_temperature": self.Tpeak, "cooling_time": self.t_cool,
+            "layer": self.layer_of.astype(float)})

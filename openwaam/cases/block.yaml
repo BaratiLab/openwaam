@@ -1,0 +1,25 @@
+# Solid block: zigzag raster at the 0.738 w step-over, rotated 90 degrees per layer.
+name: block
+material: Ti-6Al-4V
+process:
+  current: 140
+  voltage: 18
+  efficiency: 0.75
+  wire_feed_speed: 0.06
+  wire_diameter: 0.0012
+  travel_speed: 0.006
+part:
+  type: block
+  lx: 0.06
+  ly: 0.04
+  layers: 4
+  interpass_dwell: 45
+robot:
+  arm: generic_6r
+  part_position: [1.0, -0.02, 0.3]
+thermal:
+  voxel: 0.0015
+  substrate_thickness: 0.010
+  final_cooling: 60
+distortion:
+  coarsen: [2, 2, 1]

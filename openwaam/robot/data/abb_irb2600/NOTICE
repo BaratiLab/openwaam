@@ -1,0 +1,26 @@
+ABB IRB 2600-12/1.65 robot description
+======================================
+
+Meshes (meshes/visual, meshes/collision) and the kinematic data in
+irb2600_12_165_torch.urdf (joint origins, axes, position and velocity limits)
+come from the ROS-Industrial package abb_irb2600_support:
+
+    https://github.com/ros-industrial/abb   (abb_irb2600_support)
+    Licensed under the Apache License, Version 2.0 (see LICENSE in this folder)
+
+Changes made for OpenWAAM:
+  * the xacro macro was expanded by hand into a plain URDF with relative mesh paths;
+  * inertial properties were ADDED. The upstream model has none. Link masses,
+    centres of mass and inertias here are rough estimates that add up to about
+    the robot's catalogue weight. They are not manufacturer data;
+  * joint effort limits and joint damping were ADDED as estimates (upstream: 0);
+  * the visual mesh of link_6 is scaled by 0.1 (the upstream file is ten times
+    larger than its collision counterpart);
+  * a generic goose-neck arc-welding torch (primitive shapes) and a "tcp" frame
+    at the wire tip were added.
+
+Kinematics and reach are those of the upstream model. Anything that depends on
+dynamics (tracking error, joint torques) is only as good as the estimates above.
+
+"ABB" and "IRB" are trademarks of their owner. OpenWAAM is not affiliated with
+or endorsed by ABB.

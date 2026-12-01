@@ -1,0 +1,33 @@
+# Steel wall built by an ABB IRB 2600-12/1.65, with the robot simulated in
+# PyBullet. The joint trajectory is executed against the arm's dynamics, the
+# executed motion drives the thermal model, and the deposit in the PyBullet
+# scene is coloured by the computed temperature (robot_cell.gif).
+# Needs:  pip install openwaam[bullet]
+# Run:    openwaam run wall_irb2600_pybullet
+name: wall_irb2600_pybullet
+material: ER70S-6
+process:
+  current: 150
+  voltage: 20
+  efficiency: 0.8
+  wire_feed_speed: 0.08
+  wire_diameter: 0.0012
+  travel_speed: 0.008
+bead:
+  aspect_ratio: 3.5
+part:
+  type: wall
+  length: 0.12
+  layers: 10
+  interpass_dwell: 30
+robot:
+  arm: abb_irb2600
+  engine: pybullet          # kinematic (default) | pybullet
+  part_position: [1.0, -0.06, 0.35]
+  frames: 48
+thermal:
+  voxel: 0.001
+  substrate_thickness: 0.010
+  final_cooling: 120
+distortion:
+  coarsen: [3, 3, 1]

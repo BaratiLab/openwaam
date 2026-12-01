@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenWAAM</title>
+<meta name="description" content="Open-source simulation of wire arc additive manufacturing: melt-pool CFD, part-scale thermal and distortion models, and an industrial robot in PyBullet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a process data sheet. One measuring rule runs down the page and
+   every section is pinned to the length scale it simulates (mm -> m). */
+:root {
+  --plate: #eceff2;        /* cold-rolled steel, page ground */
+  --sheet: #f8f9fb;        /* panels */
+  --ink: #16202b;          /* text */
+  --muted: #55626f;
+  --rule: #c3cad2;         /* hairlines, tick marks */
+  --arc: #d9480f;          /* weld glow: the one accent */
+  --arc-soft: #fbe3d6;
+  --code: #101820;
+  --code-ink: #e9edf1;
+  --display: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --plate: #0f151b; --sheet: #172029; --ink: #e6ebf0; --muted: #96a3b0; --rule: #2f3b47;
+    --arc: #ff7a3d; --arc-soft: #3a2218; --code: #070b0f; --code-ink: #dfe5ea;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --plate: #0f151b; --sheet: #172029; --ink: #e6ebf0; --muted: #96a3b0; --rule: #2f3b47;
+  --arc: #ff7a3d; --arc-soft: #3a2218; --code: #070b0f; --code-ink: #dfe5ea;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--plate); color: var(--ink); font-family: var(--body);
+  font-size: 17px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+img { max-width: 100%; display: block; }
+a { color: var(--arc); text-underline-offset: 3px; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--arc); outline-offset: 3px; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; line-height: 1.02; text-wrap: balance; margin: 0; letter-spacing: 0.005em; }
+p { margin: 0; max-width: 65ch; }
+code, pre { font-family: var(--mono); font-size: 0.86em; }
+
+/* top bar */
+.bar { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: baseline; justify-content: space-between;
+  padding: 18px 0; border-bottom: 1px solid var(--rule); }
+.bar .mark { font-family: var(--display); font-weight: 700; font-size: 22px; letter-spacing: 0.06em; }
+.bar .mark span { color: var(--arc); }
+.bar nav { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 15px; }
+.bar nav a { color: var(--ink); text-decoration: none; }
+.bar nav a:hover { color: var(--arc); }
+
+/* hero */
+.hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 40px; align-items: end; padding: 56px 0 40px; }
+.hero h1 { font-size: clamp(64px, 11vw, 148px); font-weight: 700; letter-spacing: -0.01em; text-transform: uppercase; }
+.hero h1 em { font-style: normal; color: var(--arc); }
+.hero .lede { font-size: 20px; margin-top: 20px; }
+.hero .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.btn { font-family: var(--mono); font-size: 14px; text-decoration: none; padding: 11px 16px; border: 1px solid var(--ink); color: var(--ink); }
+.btn.primary { background: var(--arc); border-color: var(--arc); color: #fff; }
+.btn:hover { background: var(--ink); color: var(--plate); border-color: var(--ink); }
+figure { margin: 0; }
+.shot { background: #fff; border: 1px solid var(--rule); }
+figcaption { font-size: 14px; color: var(--muted); padding-top: 8px; max-width: 70ch; }
+.status { margin: 0 0 56px; padding: 14px 18px; background: var(--arc-soft); border-left: 4px solid var(--arc); font-size: 15.5px; }
+.status p { max-width: none; }
+
+/* the rule: scale-pinned sections */
+.scale { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 0 32px; border-top: 1px solid var(--rule); padding: 48px 0; }
+.tick { font-family: var(--mono); font-size: 13px; color: var(--muted); position: relative; padding-top: 6px; }
+.tick b { display: block; font-family: var(--display); font-weight: 600; font-size: 44px; line-height: 1; color: var(--arc); letter-spacing: 0; }
+.tick::after { content: ""; position: absolute; right: -16px; top: 0; bottom: 0; width: 1px;
+  background: repeating-linear-gradient(to bottom, var(--rule) 0 1px, transparent 1px 12px); }
+.scale h2 { font-size: clamp(34px, 4.4vw, 52px); text-transform: uppercase; }
+.scale .body { display: grid; gap: 20px; }
+.cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px; align-items: start; }
+ul.spec { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 15.5px; }
+ul.spec li { padding-left: 18px; position: relative; }
+ul.spec li::before { content: ""; position: absolute; left: 0; top: 0.72em; width: 9px; height: 1px; background: var(--arc); }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+
+/* chain */
+.chain { display: flex; flex-wrap: wrap; gap: 8px; font-family: var(--mono); font-size: 13.5px; align-items: center; }
+.chain span { border: 1px solid var(--rule); background: var(--sheet); padding: 7px 10px; }
+.chain i { font-style: normal; color: var(--arc); }
+
+/* code */
+pre { margin: 0; background: var(--code); color: var(--code-ink); padding: 18px 20px; overflow-x: auto; line-height: 1.55; }
+pre .c { color: #8696a5; }
+.codegrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+
+/* table */
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; min-width: 560px; }
+th, td { text-align: left; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--mono); font-weight: 500; font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.limits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 32px; font-size: 15.5px; }
+.limits div { border-top: 2px solid var(--ink); padding-top: 10px; }
+.limits strong { display: block; font-family: var(--display); font-size: 22px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.02em; }
+footer { border-top: 1px solid var(--rule); padding: 28px 0 56px; font-size: 14px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px 32px; justify-content: space-between; }
+footer p { max-width: 78ch; }
+
+@media (max-width: 860px) {
+  .hero, .cols, .codegrid, .limits { grid-template-columns: minmax(0, 1fr); }
+  .scale { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 36px 0; }
+  .tick { display: flex; gap: 12px; align-items: baseline; }
+  .tick b { font-size: 34px; }
+  .tick::after { display: none; }
+  .hero { padding-top: 36px; }
+}
+@media (max-width: 520px) { .pair { grid-template-columns: minmax(0, 1fr); } body { font-size: 16px; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="bar">
+  <div class="mark">OPEN<span>WAAM</span></div>
+  <nav aria-label="Sections">
+    <a href="#melt-pool">Melt pool</a>
+    <a href="#part">Part</a>
+    <a href="#robot">Robot</a>
+    <a href="#install">Install</a>
+    <a href="#checked">What is checked</a>
+    <a href="https://github.com/BaratiLab/openwaam">GitHub</a>
+  </nav>
+</header>
+
+<section class="hero">
+  <div>
+    <h1>Open<em>WAAM</em></h1>
+    <p class="lede">Simulate wire arc additive manufacturing from the melt pool to the robot arm. One Python package, MIT licensed, no external solver.</p>
+    <div class="cta">
+      <a class="btn primary" href="#install">pip install openwaam</a>
+      <a class="btn" href="https://github.com/BaratiLab/openwaam">Source on GitHub</a>
+    </div>
+  </div>
+  <figure>
+    <img class="shot" src="img/meltpool.gif" width="1430" height="935" alt="Animated melt-pool simulation of one steel bead: temperature field, free surface and liquid velocity in a lengthwise section, a cross-section, and a top view of deposit height.">
+    <figcaption>One bead of ER70S-6 steel at 150 A, 20 V, 4.8 m/min wire and 480 mm/min travel. 0.3 mm cells, 1.5 s of process time, about ten minutes on two cores.</figcaption>
+  </figure>
+</section>
+
+<aside class="status">
+  <p><strong>Research code, version 0.2.</strong> The numerics are verified against analytic solutions. Nothing has been validated against experiments yet. <a href="#checked">See what is checked and what is not</a> before trusting a number.</p>
+</aside>
+
+<section class="scale" id="chain">
+  <div class="tick"><b>3</b> models, one chain</div>
+  <div class="body">
+    <h2>Each scale feeds the next</h2>
+    <div class="chain" aria-label="Data flow between the models">
+      <span>process parameters</span><i>&rarr;</i>
+      <span>melt pool</span><i>&rarr;</i>
+      <span>bead width, height</span><i>&rarr;</i>
+      <span>toolpath</span><i>&rarr;</i>
+      <span>robot dynamics</span><i>&rarr;</i>
+      <span>executed motion</span><i>&rarr;</i>
+      <span>thermal history</span><i>&rarr;</i>
+      <span>distortion</span>
+    </div>
+    <p>The melt-pool model predicts the bead cross-section. The bead sets layer height and step-over for the toolpath. The robot executes the path, and the thermal model follows the motion the arm actually made, including every slow-down and interpass wait.</p>
+  </div>
+</section>
+
+<section class="scale" id="melt-pool">
+  <div class="tick"><b>0.3 mm</b> cells &middot; seconds</div>
+  <div class="body">
+    <h2>Melt pool</h2>
+    <div class="cols">
+      <div class="body">
+        <p>A free-surface flow solver for one bead: where the metal goes, how deep it melts, what shape it freezes into.</p>
+        <ul class="spec">
+          <li>Volume-of-fluid free surface (THINC/WLIC), incompressible Navier-Stokes</li>
+          <li>Melting and freezing by the enthalpy method, mushy-zone drag</li>
+          <li>Surface tension with height-function curvature, Marangoni flow</li>
+          <li>Arc heat flux, arc pressure, analytical Lorentz force, buoyancy</li>
+          <li>Convection, radiation and evaporation losses</li>
+          <li>Wire feed as continuous deposition or resolved droplets</li>
+          <li>Steel, stainless, Ti-6Al-4V and Al-Mg property sets</li>
+        </ul>
+      </div>
+      <figure>
+        <img class="shot" src="img/meltpool_final.png" width="1430" height="935" alt="Melt pool at 1.5 s: liquid region outlined in white under the torch, solidified bead behind it, velocity arrows showing recirculation.">
+        <figcaption>White line: solidus. Blue line: free surface. The predicted bead is 7.2 mm wide and 2.2 mm high.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="scale" id="part">
+  <div class="tick"><b>1 mm</b> voxels &middot; minutes</div>
+  <div class="body">
+    <h2>Whole part</h2>
+    <div class="cols">
+      <div class="body">
+        <p>The temperature history of a full build, then how the part bends when it comes off the clamps.</p>
+        <ul class="spec">
+          <li>Transient conduction with element birth behind the torch</li>
+          <li>Goldak double-ellipsoid source, power exact on any grid</li>
+          <li>Interpass temperature per layer, cooling times, melt-pool size</li>
+          <li>Layer-wise inherent strain distortion and residual stress</li>
+          <li>VTK output for ParaView</li>
+        </ul>
+      </div>
+      <div class="pair">
+        <figure><img class="shot" src="img/thermal_history.png" width="1430" height="825" alt="Four plots: temperature histories, melt-pool size, interpass temperature per layer and cooling-time histogram."><figcaption>Ten-layer wall, 30 s between layers.</figcaption></figure>
+        <figure><img class="shot" src="img/distortion.png" width="1320" height="880" alt="Deformed section of the wall and plate coloured by von Mises stress, and vertical displacement of the plate underside."><figcaption>After release from the clamps.</figcaption></figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="scale" id="robot">
+  <div class="tick"><b>1.65 m</b> reach &middot; 6 axes</div>
+  <div class="body">
+    <h2>Robot cell in PyBullet</h2>
+    <div class="cols">
+      <div class="body">
+        <p>An ABB IRB 2600-12/1.65 with an arc torch lays the part in a PyBullet scene. The joint motors work against the arm's inertia and gravity, and the motion that results drives the thermal solver. The deposit is painted with the computed temperature.</p>
+        <ul class="spec">
+          <li>Robot read from URDF: planner and physics engine share one model</li>
+          <li>Torch-axis inverse kinematics (rotation about the wire left free)</li>
+          <li>Reach, joint-limit, joint-speed and torque checks</li>
+          <li>The part grows as collision geometry behind the torch</li>
+          <li>Walls, cylinders, raster-filled blocks, STL outlines</li>
+          <li>ABB RAPID, G-code and joint-trajectory export</li>
+        </ul>
+        <p>In the wall example the torch tip stays within 0.09 mm of the planned path while welding and peak joint torque is 18 % of the limit.</p>
+      </div>
+      <figure>
+        <img class="shot" src="img/robot_cell.gif" width="1120" height="440" alt="Animated PyBullet scene: an orange six-axis robot with a welding torch builds a wall on a plate; the wall is coloured by temperature.">
+        <figcaption>Left: the cell. Right: the wall, coloured from 300 K (dark) to 1800 K (bright) by the thermal model. Link masses and torque limits are estimates; the upstream robot model has none.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="scale" id="install">
+  <div class="tick"><b>&gt;= 3.10</b> Python</div>
+  <div class="body">
+    <h2>Install and run</h2>
+    <div class="codegrid">
+<pre><span class="c"># from a clone of the repository</span>
+pip install .            <span class="c"># core</span>
+pip install ".[bullet]"  <span class="c"># + PyBullet robot cell</span>
+
+openwaam cases           <span class="c"># built-in case files</span>
+openwaam plan cylinder_ur10e
+openwaam meltpool single_bead
+openwaam run wall_irb2600_pybullet</pre>
+<pre>from openwaam import Process, get_material
+from openwaam.meltpool import MeltPoolSim
+
+sim = MeltPoolSim(get_material("ER70S-6"),
+                  Process(current=150, voltage=20))
+sim.run(1.5)
+print(sim.bead_metrics())
+sim.to_vtk("bead.vtk")</pre>
+    </div>
+    <p>Results land in <code>out/&lt;case&gt;/</code>: figures, animations, VTK files, <code>program.mod</code>, <code>program.gcode</code>, a joint trajectory and <code>report.json</code> with every number.</p>
+  </div>
+</section>
+
+<section class="scale" id="checked">
+  <div class="tick"><b>27</b> tests in CI</div>
+  <div class="body">
+    <h2>What is checked</h2>
+    <div class="tablewrap">
+    <table>
+      <thead><tr><th>Check against an analytic result</th><th>Model</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td>Laplace pressure jump of a static drop</td><td>melt pool</td><td class="num">within 1 %</td></tr>
+        <tr><td>Conduction between two half-bars</td><td>melt pool</td><td class="num">within 0.4 K of 800 K</td></tr>
+        <tr><td>Metal volume while depositing</td><td>melt pool</td><td class="num">conserved to 1e-6</td></tr>
+        <tr><td>Rosenthal moving heat source</td><td>part thermal</td><td class="num">0.3 % mean error</td></tr>
+        <tr><td>Energy balance with element birth</td><td>part thermal</td><td class="num">closed to 1e-6</td></tr>
+        <tr><td>Curvature of a strip with a shrinking layer</td><td>distortion</td><td class="num">within 0.1 %</td></tr>
+        <tr><td>Planner kinematics against PyBullet</td><td>robot</td><td class="num">agree to 1e-6 m</td></tr>
+        <tr><td>Torch driven through an existing bead</td><td>robot</td><td class="num">collision reported</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <h3 style="font-size:28px;text-transform:uppercase;margin-top:12px">Not validated yet</h3>
+    <div class="limits">
+      <div><strong>Bead shape</strong>Plausible, but it depends on the contact-line model. No comparison with measured cross-sections.</div>
+      <div><strong>Penetration</strong>Under-predicted. There is no plasma jet, so do not use the dilution.</div>
+      <div><strong>Metal recycling</strong>Detached sub-grid metal is fed back under the wire. Volume is conserved, but about 40 % of the feed takes that route at 0.3 mm.</div>
+      <div><strong>Distortion</strong>Linear elastic with an assumed inherent strain. Magnitudes need calibration.</div>
+      <div><strong>Robot dynamics</strong>Kinematics are the published model. Masses, inertias and torque limits are estimates.</div>
+      <div><strong>Robot programs</strong>The exported RAPID and G-code have not been run on a controller.</div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <p>MIT licence. The ABB IRB 2600 model is derived from the ROS-Industrial <code>abb_irb2600_support</code> package (Apache 2.0). OpenWAAM is an independent project and is not affiliated with ABB or with any commercial CFD product.</p>
+  <p><a href="https://github.com/BaratiLab/openwaam">github.com/BaratiLab/openwaam</a></p>
+</footer>
+
+</div>
+</body>
+</html>
