@@ -38,6 +38,7 @@ nav:
   - Case files: cases.md
   - Worked example, an impeller: impeller.md
   - From a photo to defect maps: defects.md
+  - Any part from images: generic.md
   - Models:
       - Melt pool: meltpool.md
       - Whole part: partscale.md

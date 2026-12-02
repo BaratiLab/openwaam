@@ -70,43 +70,88 @@ def thermal_history(plan: BuildPlan, material: Material | str, voxel: float = 3e
     return m.run(verbose=verbose)
 
 
-def from_image(image, diameter, material="IN718", process: Process | None = None, outdir="from_image", index=0,
-               voxel=4e-3, interpass_temperature=473.15, arm="abb_irb2600", feature_power=None, verbose=True, **overrides):
-    """Photo of an impeller -> model, robot program, thermal-history maps and defect indicators.
+def run_part(part, material="IN718", process: Process | None = None, outdir="out/part", voxel=4e-3,
+             interpass_temperature=473.15, arm="abb_irb2600", feature_power=None, thermal=True, verbose=True, extra=None):
+    """Everything after the geometry: plan, robot program, thermal history, maps, defect indicators.
 
-    Writes estimate.json, part.stl, part.mod (RAPID), part.gcode, history_maps.png,
-    defect_maps.png and report.json into `outdir`. Returns (estimate, plan, model, report).
+    Writes part.stl, part.mod (RAPID), part.gcode, report.json and, with
+    thermal=True, history_maps.png and defect_maps.png. Returns (plan, model, report).
     """
     import json, os
     from .defects import assess, criteria_for, history_maps, plot_maps
     from .robot.export import to_gcode, to_rapid
-    from .vision import impeller_from_image
     os.makedirs(outdir, exist_ok=True)
     proc = process or Process(current=140, voltage=18, efficiency=0.75, wire_feed_speed=0.06,
                               wire_diameter=0.0012, travel_speed=0.006)
-    est = impeller_from_image(image, diameter, index=index, **overrides)
-    plan = plan_build(est.part, proc, arm=arm, feature_power=feature_power)
+    plan = plan_build(part, proc, arm=arm, feature_power=feature_power)
     warnings = plan.part.printability(plan.bead.width)
-    json.dump(dict(est.as_dict(), warnings=warnings), open(os.path.join(outdir, "estimate.json"), "w"), indent=1, default=float)
     plan.part.save_stl(os.path.join(outdir, "part.stl"))
     to_rapid(plan.toolpath, os.path.join(outdir, "part.mod"), module="Part")
     to_gcode(plan.toolpath, os.path.join(outdir, "part.gcode"))
+    mat = get_material(material) if isinstance(material, str) else material
+    rep_d = dict(material=mat.name, plan=plan.summary(), warnings=warnings, **(extra or {}))
     if verbose:
-        print(f"{est.blade_count} blades seen (confidence {est.confidence:.2f}), {plan.toolpath.n_layers} layers, "
-              f"{plan.toolpath.weld_length:.1f} m of bead; running the thermal history ...", flush=True)
+        print(f"{plan.toolpath.n_layers} layers, {plan.toolpath.weld_length:.1f} m of bead", flush=True)
         for w in warnings:
             print("warning:", w)
-    mat = get_material(material) if isinstance(material, str) else material
-    crit = criteria_for(mat.name)
-    model = thermal_history(plan, mat, voxel=voxel, interpass_temperature=interpass_temperature, T_critical=crit.T_critical)
-    f = model.fields()
-    rep = assess(f, crit)
-    plot_maps(f, history_maps(f), os.path.join(outdir, "history_maps.png"), title=f"Thermal history, {mat.name}")
-    plot_maps(f, rep.risk, os.path.join(outdir, "defect_maps.png"), title=f"Defect indicators (0 to 1), {mat.name}",
-              cmaps={k: "magma" for k in rep.risk}, limits={k: (0, 1) for k in rep.risk})
-    s = model.summary()
-    json.dump(dict(material=mat.name, plan=plan.summary(), warnings=warnings, build_time=model.t - model.cfg.final_cooling,
-                   interpass_wait=model.t_shift, energy_kwh=s["energy_in"] / 3.6e6, defect_score=rep.score,
-                   defect_fraction=rep.fraction, criteria=rep.criteria.__dict__),
-              open(os.path.join(outdir, "report.json"), "w"), indent=1, default=float)
+    model = rep = None
+    if thermal:
+        crit = criteria_for(mat.name)
+        model = thermal_history(plan, mat, voxel=voxel, interpass_temperature=interpass_temperature, T_critical=crit.T_critical)
+        f = model.fields()
+        rep = assess(f, crit)
+        plot_maps(f, history_maps(f), os.path.join(outdir, "history_maps.png"), title=f"Thermal history, {mat.name}")
+        plot_maps(f, rep.risk, os.path.join(outdir, "defect_maps.png"), title=f"Defect indicators (0 to 1), {mat.name}",
+                  cmaps={k: "magma" for k in rep.risk}, limits={k: (0, 1) for k in rep.risk})
+        s = model.summary()
+        rep_d.update(build_time=model.t - model.cfg.final_cooling, interpass_wait=model.t_shift,
+                     energy_kwh=s["energy_in"] / 3.6e6, defect_score=rep.score, defect_fraction=rep.fraction,
+                     criteria=rep.criteria.__dict__)
+    json.dump(rep_d, open(os.path.join(outdir, "report.json"), "w"), indent=1, default=float)
+    return plan, model, rep
+
+
+def from_image(image, diameter, material="IN718", process: Process | None = None, outdir="from_image", index=0,
+               voxel=4e-3, interpass_temperature=473.15, arm="abb_irb2600", feature_power=None, verbose=True, **overrides):
+    """Photo of an impeller -> model, robot program, thermal-history maps and defect indicators
+    (template route: the blade count comes from the photo). Returns (estimate, plan, model, report)."""
+    import json, os
+    from .vision import impeller_from_image
+    os.makedirs(outdir, exist_ok=True)
+    est = impeller_from_image(image, diameter, index=index, **overrides)
+    json.dump(est.as_dict(), open(os.path.join(outdir, "estimate.json"), "w"), indent=1, default=float)
+    if verbose:
+        print(f"{est.blade_count} blades seen (confidence {est.confidence:.2f})", flush=True)
+    plan, model, rep = run_part(est.part, material, process, outdir, voxel, interpass_temperature, arm, feature_power,
+                                verbose=verbose, extra=dict(estimate=est.as_dict()))
     return est, plan, model, rep
+
+
+def from_images(images, size, kind="auto", height=None, bore=0.0, material="IN718", process: Process | None = None,
+                outdir="from_images", part_voxel=1.5e-3, reorient=True, thermal=True, verbose=True,
+                backend="trellis2-space", backend_options=None, **kw):
+    """Photo(s) of any part -> solid, robot program, thermal-history maps and defect indicators.
+
+    kind 'extrude', 'revolve', 'auto' or a dict of views use silhouettes
+    (``vision.part_from_images``). kind='learned' sends one photo through an
+    image-to-3-D model (``reconstruct.image_to_solid``, `backend` and
+    `backend_options` choose and configure it). kind='mesh' takes a mesh file
+    instead of an image. With reorient=True the build
+    direction with the least overhang is chosen. Returns (solid, plan, model, report)."""
+    from .vision import part_from_images
+    if kind == "learned":
+        from .reconstruct import image_to_solid
+        solid = image_to_solid(images, size, backend=backend, h=part_voxel, up="+z", **(backend_options or {}))
+    elif kind == "mesh":
+        from .reconstruct import mesh_to_solid
+        solid = mesh_to_solid(images, size, h=part_voxel, up="+z")
+    else:
+        solid = part_from_images(images, size, kind=kind, height=height, bore=bore, voxel=part_voxel)
+    up = "+z"
+    if reorient:
+        solid, up, _ = solid.best_orientation()
+    if verbose:
+        print(f"{solid.source}; {' x '.join(f'{1e3 * v:.0f}' for v in solid.size)} mm, built {up} up", flush=True)
+    plan, model, rep = run_part(solid, material, process, outdir, thermal=thermal, verbose=verbose,
+                                extra=dict(source=solid.source, build_direction=up, analysis=solid.analysis()), **kw)
+    return solid, plan, model, rep

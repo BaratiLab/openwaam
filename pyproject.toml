@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "openwaam"
-version = "0.4.0"
+version = "0.5.0"
 description = "Multi-scale simulation of wire arc additive manufacturing: melt-pool CFD, part-scale thermal and distortion models, and robot planning with PyBullet dynamics"
 readme = "README.md"
 license = {text = "MIT"}
@@ -29,8 +29,10 @@ dependencies = [
 
 [project.optional-dependencies]
 bullet = ["pybullet>=3.2"]
-dev = ["pytest", "build"]
-all = ["pybullet>=3.2", "pytest", "build"]
+vision = ["scikit-image>=0.20"]
+reconstruct = ["scikit-image>=0.20", "trimesh", "gradio_client"]
+dev = ["pytest", "build", "scikit-image>=0.20", "trimesh"]
+all = ["pybullet>=3.2", "scikit-image>=0.20", "pytest", "build"]
 
 [project.scripts]
 openwaam = "openwaam.cli:main"

@@ -19,3 +19,21 @@
 ::: openwaam.vision.impeller_from_image
 
 ::: openwaam.vision.count_blades
+
+::: openwaam.workflow.run_part
+
+::: openwaam.workflow.from_images
+
+::: openwaam.vision.part_from_images
+
+::: openwaam.vision.silhouette
+
+::: openwaam.solids.VoxelSolid
+
+::: openwaam.reconstruct.image_to_solid
+
+::: openwaam.reconstruct.mesh_to_solid
+
+::: openwaam.reconstruct.trellis2_local
+
+::: openwaam.reconstruct.trellis2_space

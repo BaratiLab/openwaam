@@ -44,7 +44,16 @@ def main(argv=None):
                                             "with 'cases <name>' the case file is printed")
     ap.add_argument("-o", "--out", default=None, help="output directory (default: out/<case name>)")
     ap.add_argument("-q", "--quiet", action="store_true")
-    ap.add_argument("--diameter", type=float, help="from-image: outer diameter of the part, m")
+    ap.add_argument("--diameter", "--size", dest="diameter", type=float,
+                    help="from-image: outer diameter (impeller) or largest extent in the photo (other kinds), m")
+    ap.add_argument("--kind", default="impeller", choices=["impeller", "auto", "extrude", "revolve", "learned", "mesh"],
+                    help="from-image: impeller template; silhouette routes (auto, extrude, revolve); "
+                         "learned = image-to-3-D model; mesh = the input is a mesh file")
+    ap.add_argument("--backend", default="trellis2-space", choices=["trellis2-space", "trellis2-local"],
+                    help="from-image --kind learned: where TRELLIS.2 runs")
+    ap.add_argument("--space", help="from-image --backend trellis2-space: Space id or URL (default: the official demo)")
+    ap.add_argument("--height", type=float, help="from-image --kind extrude: thickness of the part, m")
+    ap.add_argument("--bore", type=float, default=0.0, help="from-image --kind revolve: radius of a through bore, m")
     ap.add_argument("--material", default="IN718", help="from-image: alloy (see 'openwaam materials')")
     ap.add_argument("--index", type=int, default=0, help="from-image: which part, if the photo shows several")
     ap.add_argument("--voxel", type=float, default=4e-3, help="from-image: thermal voxel size, m")
@@ -75,10 +84,16 @@ def main(argv=None):
     if a.command == "from-image":
         if not a.case or not a.diameter:
             ap.error("from-image needs an image file and --diameter")
-        from .workflow import from_image
+        from .workflow import from_image, from_images
         out = a.out or "out/from_image"
-        est, plan, model, rep = from_image(a.case, a.diameter, material=a.material, outdir=out, index=a.index,
-                                           voxel=a.voxel, interpass_temperature=a.interpass, verbose=not a.quiet)
+        if a.kind == "impeller":
+            est, plan, model, rep = from_image(a.case, a.diameter, material=a.material, outdir=out, index=a.index,
+                                               voxel=a.voxel, interpass_temperature=a.interpass, verbose=not a.quiet)
+        else:
+            solid, plan, model, rep = from_images(a.case, a.diameter, kind=a.kind, height=a.height, bore=a.bore, backend=a.backend,
+                                                  backend_options=({"space": a.space} if a.space else None),
+                                                  material=a.material, outdir=out, voxel=a.voxel,
+                                                  interpass_temperature=a.interpass, verbose=not a.quiet)
         if not a.quiet:
             print(f"defect score {rep.score:.3f}; results written to {out}/")
         return 0

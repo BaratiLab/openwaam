@@ -9,7 +9,18 @@ What a single photo can and cannot give
     override them, or supply them from a second view or from a
     vision-language model through ``describe``.
 
-Only ``Impeller`` is supported as a part family.
+Two routes
+    ``impeller_from_image``   a template wheel, with the blade count read from the photo.
+    ``part_from_images``      any part, from its silhouette(s): an outline seen
+                              from above is extruded, a side view of a round part
+                              is revolved, and two or three orthographic views are
+                              intersected into a visual hull.
+
+A silhouette only fixes the shape along the directions it was seen from. One
+oblique photo of a three-dimensional part does not contain its depth: the
+generic route will give a flat part with that outline, and says so. For true
+3-D from one photo you need a learned image-to-3-D model or a scan; bring its
+mesh in with ``solids.VoxelSolid.from_stl``.
 """
 from __future__ import annotations
 
@@ -18,6 +29,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .parts import Impeller
+from .solids import VoxelSolid
 
 
 @dataclass
@@ -127,3 +139,98 @@ def impeller_from_image(image, diameter, index=0, template: Impeller | None = No
     part = (template or Impeller()).scaled(diameter, **kw)
     src["hub curve, backsweep, lean"] = "template" if not ({"backsweep", "lean", "hub_exponent"} & set(kw)) else "mixed"
     return ImageEstimate(part, n, conf, tilt, box, src)
+
+
+# ------------------------------------------------------------ generic route
+def silhouette(image, index=None, min_hole=0.002, threshold=20.0):
+    """Mask of the part in a photo on a plain background (True = part), cropped to it.
+
+    Holes larger than `min_hole` of the image are kept (bolt holes, windows of a
+    truss); smaller ones are glare and are filled. index=None takes everything
+    that is not background, an integer takes that part in reading order.
+    Returns mask[row, col].
+    """
+    from scipy import ndimage as ndi
+    g = _gray(image)
+    border = np.r_[g[0], g[-1], g[:, 0], g[:, -1]]
+    fg = np.abs(g - np.median(border)) > threshold
+    fg = ndi.binary_closing(ndi.binary_opening(fg, iterations=1), iterations=2)
+    if index is not None:
+        lab, n = ndi.label(fg)
+        sizes = ndi.sum(fg, lab, range(1, n + 1))
+        big = [i + 1 for i in np.nonzero(sizes > 0.01 * g.size)[0]]
+        objs = ndi.find_objects(lab)
+        row_h = np.median([objs[i - 1][0].stop - objs[i - 1][0].start for i in big])
+        big.sort(key=lambda i: (round(objs[i - 1][0].start / row_h), objs[i - 1][1].start))
+        fg = lab == big[min(index, len(big) - 1)]
+    holes, n = ndi.label(~fg)
+    if n:
+        sizes = ndi.sum(~fg, holes, range(1, n + 1))
+        edge = np.unique(np.r_[holes[0], holes[-1], holes[:, 0], holes[:, -1]])
+        small = [i + 1 for i in np.nonzero(sizes < min_hole * g.size)[0] if i + 1 not in edge]
+        fg = fg | np.isin(holes, small)
+    idx = np.argwhere(fg)
+    if not len(idx):
+        raise ValueError("no part found against the background")
+    return fg[idx[:, 0].min():idx[:, 0].max() + 1, idx[:, 1].min():idx[:, 1].max() + 1]
+
+
+def mirror_symmetry(mask):
+    """0..1: how well the silhouette mirrors about its vertical centre line."""
+    cols = np.nonzero(mask.any(0))[0]
+    m = mask[:, cols[0]:cols[-1] + 1]
+    f = m[:, ::-1]
+    return float((m & f).sum() / max((m | f).sum(), 1))
+
+
+def guess_kind(mask):
+    """'revolve' if the outline mirrors about a vertical axis and has no windows, else 'extrude'."""
+    from scipy import ndimage as ndi
+    holes, n = ndi.label(~np.pad(mask, 1))
+    return "revolve" if (mirror_symmetry(mask) > 0.93 and n <= 1) else "extrude"
+
+
+def part_from_images(images, size, kind="auto", height=None, bore=0.0, voxel=1.5e-3, index=None, name=None):
+    """A printable solid from one or more photos of a part on a plain background.
+
+    images: one image (path, PIL image or array), or a dict with any of the keys
+            'front', 'side', 'top' for a visual hull.
+    size:   largest extent of the part in the image plane, metres ('front' or
+            'top' width for a hull).
+    kind:   'extrude'  the photo looks straight down on a flat part; give `height`
+            'revolve'  the photo is a side view of a round part with a vertical axis;
+                       `bore` is the radius of a through hole (invisible from the side)
+            'hull'     images is a dict of views
+            'auto'     hull for a dict, otherwise revolve when the outline is mirror
+                       symmetric without windows, else extrude
+    Returns a ``VoxelSolid`` whose ``source`` says how it was made.
+    """
+    if isinstance(images, dict):
+        m = {k: silhouette(v, index) for k, v in images.items()}
+        # image rows run downwards, z runs upwards; columns are x (front, top) or y (side)
+        views = {k: (v[::-1].T if k in ("front", "side") else v[::-1].T) for k, v in m.items()}
+        s = VoxelSolid.visual_hull(views.get("front"), views.get("side"), views.get("top"), h=voxel, size=size,
+                                   name=name or "part")
+        return s
+    m = silhouette(images, index)
+    if kind == "auto":
+        kind = guess_kind(m)
+    if kind == "revolve":
+        px = size / max(m.shape)
+        rows = np.nonzero(m.any(1))[0]
+        cols = np.nonzero(m.any(0))[0]
+        c = 0.5 * (cols[0] + cols[-1])
+        r = np.array([0.5 * (np.ptp(np.nonzero(m[i])[0]) + 1) if m[i].any() else 0.0 for i in rows]) * px
+        z = (rows[-1] - rows + 0.5) * px
+        o = np.argsort(z)
+        s = VoxelSolid.revolve(z[o], r[o], bore if bore else None, h=voxel, name=name or "part")
+        s.source = "side view revolved about its centre line" + ("" if bore else "; any bore is invisible from the side")
+        return s
+    if kind == "extrude":
+        if height is None:
+            raise ValueError("an extruded part needs its height")
+        px = size / max(m.shape)
+        s = VoxelSolid.extrude(m[::-1].T, px, height, h=voxel, name=name or "part")
+        s.source = "outline extruded to the given height: only correct if the photo looks straight down on a flat part"
+        return s
+    raise ValueError(f"unknown kind {kind!r}")
