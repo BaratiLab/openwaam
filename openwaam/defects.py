@@ -52,6 +52,17 @@ def criteria_for(material_name: str) -> DefectCriteria:
         return DefectCriteria(time_critical=(5.0, 25.0), T_critical=1433.0,
                               note="T_critical is the onset of grain-boundary liquation (Laves/NbC eutectics): "
                                    "time between it and the solidus is where liquation cracks open.")
+    if "70s" in n or "steel" in n and "316" not in n:
+        return DefectCriteria(time_critical=(20.0, 90.0), T_critical=1373.0,
+                              note="T_critical is 1100 C: time above it coarsens the austenite grains, and with them "
+                                   "the ferrite that forms on cooling.")
+    if "316" in n:
+        return DefectCriteria(note="T_critical is the default, 0.67 of the solidus (about 840 C). The stainless-specific "
+                                   "risks, hot cracking and sensitisation between 450 and 850 C, are not separate indicators.")
+    if n.startswith("al"):
+        return DefectCriteria(note="T_critical is the default, 0.67 of the solidus (about 295 C). Hydrogen porosity, the "
+                                   "main defect in aluminium, is not a thermal-history effect and is not captured here; "
+                                   "the vaporisation indicator does bear on magnesium loss.")
     return DefectCriteria()
 
 

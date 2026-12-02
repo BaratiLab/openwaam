@@ -73,3 +73,14 @@ def test_part_from_images_keeps_windows_and_revolves_symmetric_outlines():
     assert abs(v.height - 0.18) < 0.005 and "revolved" in v.source
     mid = v.occ[:, :, v.occ.shape[2] // 2]
     assert abs(mid.sum(0).max() - mid.sum(1).max()) <= 1             # round in plan
+
+
+def test_frame_of_tubes_bosses_and_holes():
+    s = VoxelSolid.frame((0.10, 0.04, 0.03), tubes=[([(0.01, 0.02, 0.01), (0.09, 0.02, 0.01)], 0.006)],
+                         bosses=[(0.01, 0.02, 0.0, 0.02, 0.010)], holes=[(0.01, 0.02, 0.004)], h=H)
+    v = s.volume()["total"]
+    tube = np.pi * 0.006 ** 2 * 0.08
+    assert 0.8 * tube < v < 1.6 * tube + np.pi * 0.010 ** 2 * 0.02
+    col = s.occ[:, s.occ.shape[1] // 2, :]
+    assert not s.occ[np.argmin(np.abs(np.arange(s.occ.shape[0]) * H - 0.012)), s.occ.shape[1] // 2, 2]      # the hole is open
+    assert s.analysis()["floating_fraction"] == 0.0 and col.any()

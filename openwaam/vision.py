@@ -190,7 +190,7 @@ def guess_kind(mask):
     return "revolve" if (mirror_symmetry(mask) > 0.93 and n <= 1) else "extrude"
 
 
-def part_from_images(images, size, kind="auto", height=None, bore=0.0, voxel=1.5e-3, index=None, name=None):
+def part_from_images(images, size, kind="auto", height=None, bore=0.0, wall=None, voxel=1.5e-3, index=None, name=None):
     """A printable solid from one or more photos of a part on a plain background.
 
     images: one image (path, PIL image or array), or a dict with any of the keys
@@ -199,7 +199,8 @@ def part_from_images(images, size, kind="auto", height=None, bore=0.0, voxel=1.5
             'top' width for a hull).
     kind:   'extrude'  the photo looks straight down on a flat part; give `height`
             'revolve'  the photo is a side view of a round part with a vertical axis;
-                       `bore` is the radius of a through hole (invisible from the side)
+                       `bore` is the radius of a through hole, or `wall` the thickness of a
+                       thin-walled shell (neither is visible from the side)
             'hull'     images is a dict of views
             'auto'     hull for a dict, otherwise revolve when the outline is mirror
                        symmetric without windows, else extrude
@@ -223,6 +224,10 @@ def part_from_images(images, size, kind="auto", height=None, bore=0.0, voxel=1.5
         r = np.array([0.5 * (np.ptp(np.nonzero(m[i])[0]) + 1) if m[i].any() else 0.0 for i in rows]) * px
         z = (rows[-1] - rows + 0.5) * px
         o = np.argsort(z)
+        if wall:
+            s = VoxelSolid.shell_of_revolution(z[o], r[o], wall, h=voxel, name=name or "part")
+            s.source = "side view revolved about its centre line, as a shell of the given wall thickness"
+            return s
         s = VoxelSolid.revolve(z[o], r[o], bore if bore else None, h=voxel, name=name or "part")
         s.source = "side view revolved about its centre line" + ("" if bore else "; any bore is invisible from the side")
         return s

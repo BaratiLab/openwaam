@@ -40,7 +40,7 @@ two real photos were run without ground truth.
 | impeller photo, oblique | revolve | no ground truth | | no, 45 % overhangs |
 | topology-optimised bracket photo | extrude | no ground truth | | yes |
 
-On every solid the planner's beads reach 99 % or more of each slice, and the
+On every solid the planner's beads reach 98 % or more of each slice, and the
 wire volume is within 10 % of the solid.
 
 ## What this says

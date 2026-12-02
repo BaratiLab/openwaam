@@ -127,7 +127,7 @@ def from_image(image, diameter, material="IN718", process: Process | None = None
     return est, plan, model, rep
 
 
-def from_images(images, size, kind="auto", height=None, bore=0.0, material="IN718", process: Process | None = None,
+def from_images(images, size, kind="auto", height=None, bore=0.0, wall=None, material="IN718", process: Process | None = None,
                 outdir="from_images", part_voxel=1.5e-3, reorient=True, thermal=True, verbose=True,
                 backend="trellis2-space", backend_options=None, **kw):
     """Photo(s) of any part -> solid, robot program, thermal-history maps and defect indicators.
@@ -146,7 +146,7 @@ def from_images(images, size, kind="auto", height=None, bore=0.0, material="IN71
         from .reconstruct import mesh_to_solid
         solid = mesh_to_solid(images, size, h=part_voxel, up="+z")
     else:
-        solid = part_from_images(images, size, kind=kind, height=height, bore=bore, voxel=part_voxel)
+        solid = part_from_images(images, size, kind=kind, height=height, bore=bore, wall=wall, voxel=part_voxel)
     up = "+z"
     if reorient:
         solid, up, _ = solid.best_orientation()

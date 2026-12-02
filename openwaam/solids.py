@@ -124,6 +124,12 @@ class VoxelSolid:
         return cls(np.repeat(m[:, :, None], nz, axis=2), h, name, "extruded outline").trimmed()
 
     @classmethod
+    def shell_of_revolution(cls, z, r_outer, wall, h=1.5e-3, name="shell"):
+        """Thin-walled solid of revolution: the outer radius at heights z, and a wall thickness."""
+        r_outer = np.asarray(r_outer, float)
+        return cls.revolve(z, r_outer, np.clip(r_outer - wall, 0, None), h=h, name=name)
+
+    @classmethod
     def revolve(cls, z, r_outer, r_inner=None, h=1.5e-3, name="revolved"):
         """Solid of revolution about z from the outer (and optionally inner) radius at heights z."""
         z, r_outer = np.asarray(z, float), np.asarray(r_outer, float)
@@ -173,6 +179,49 @@ class VoxelSolid:
         return cls(occ, h, name, "visual hull of %d views" % sum(v is not None for v in (front, side, top))).trimmed()
 
     @classmethod
+    def frame(cls, size, tubes=(), bosses=(), plates=(), holes=(), h=1.5e-3, name="frame"):
+        """A space frame drawn from primitives, in a box of `size` (x, y, z metres) standing on the build plate.
+
+        tubes:  (points (N, 3), radius): a round bar along the polyline
+        bosses: (x, y, z0, z1, radius): an upright cylinder
+        plates: (three corner points, thickness): a flat triangular web
+        holes:  (x, y, radius): a vertical through hole
+        """
+        n = [max(1, int(round(v / h))) for v in size]
+        ax = [(np.arange(k) + 0.5) * h for k in n]
+        occ = np.zeros(n, bool)
+
+        def box(lo, hi):
+            sl = tuple(slice(max(0, int(np.floor(l / h)) - 1), min(k, int(np.ceil(u / h)) + 1)) for l, u, k in zip(lo, hi, n))
+            g = np.meshgrid(*(a[s_] for a, s_ in zip(ax, sl)), indexing="ij")
+            return sl, np.stack(g, -1)
+
+        for pts, r in tubes:
+            pts = np.asarray(pts, float)
+            for a, b in zip(pts[:-1], pts[1:]):
+                sl, P = box(np.minimum(a, b) - r, np.maximum(a, b) + r)
+                ab = b - a
+                t = np.clip(((P - a) @ ab) / max(ab @ ab, 1e-18), 0, 1)
+                occ[sl] |= np.linalg.norm(P - (a + t[..., None] * ab), axis=-1) <= r
+        for x, y, z0, z1, r in bosses:
+            sl, P = box((x - r, y - r, z0), (x + r, y + r, z1))
+            occ[sl] |= (np.hypot(P[..., 0] - x, P[..., 1] - y) <= r) & (P[..., 2] >= z0) & (P[..., 2] <= z1)
+        for tri, th in plates:
+            a, b, c = (np.asarray(v, float) for v in tri)
+            nrm = np.cross(b - a, c - a); nrm /= np.linalg.norm(nrm)
+            sl, P = box(np.minimum(np.minimum(a, b), c) - th, np.maximum(np.maximum(a, b), c) + th)
+            d = (P - a) @ nrm
+            Q = P - d[..., None] * nrm
+            inside = np.ones(d.shape, bool)
+            for u, v in ((a, b), (b, c), (c, a)):
+                inside &= np.cross(v - u, Q - u) @ nrm >= 0
+            occ[sl] |= inside & (np.abs(d) <= 0.5 * th)
+        for x, y, r in holes:
+            sl, P = box((x - r, y - r, 0), (x + r, y + r, size[2]))
+            occ[sl] &= ~(np.hypot(P[..., 0] - x, P[..., 1] - y) <= r)
+        return cls(occ, h, name, "frame of tubes, bosses and webs").trimmed()
+
+    @classmethod
     def from_stl(cls, path, h=1.5e-3, name=None):
         """Voxelise a closed triangle mesh (even-odd fill of every slice)."""
         from PIL import Image, ImageChops, ImageDraw
@@ -210,14 +259,12 @@ class VoxelSolid:
         return self.oriented(best), best, table
 
     # --------------------------------------------------------- printability
-    def analysis(self, bead_width=None, max_overhang_deg=30.0):
-        """Numbers behind ``printability``: share of the volume no layer below supports
-        within the overhang limit, share in islands that start in mid-air, and
-        share in walls thinner than 0.7 bead widths."""
+    def supported(self, max_overhang_deg=30.0):
+        """(mask of metal that rests, layer by layer, on supported metal; number of voxels in islands that start in mid-air)."""
         from scipy import ndimage as ndi
         occ = self.occ
         t = np.tan(np.radians(max_overhang_deg))
-        sup = np.zeros(occ.shape, bool)             # metal that rests, layer by layer, on supported metal
+        sup = np.zeros(occ.shape, bool)
         sup[:, :, 0] = occ[:, :, 0]
         float_ = 0
         for k in range(1, occ.shape[2]):
@@ -234,6 +281,15 @@ class VoxelSolid:
             if n:
                 touch = np.asarray(ndi.maximum(occ[:, :, k - 1], lab, range(1, n + 1)))
                 float_ += int(sum((lab == i + 1).sum() for i in np.nonzero(touch == 0)[0]))
+        return sup, float_
+
+    def analysis(self, bead_width=None, max_overhang_deg=30.0):
+        """Numbers behind ``printability``: share of the volume no layer below supports
+        within the overhang limit, share in islands that start in mid-air, and
+        share in walls thinner than 0.7 bead widths."""
+        from scipy import ndimage as ndi
+        occ = self.occ
+        sup, float_ = self.supported(max_overhang_deg)
         unsup = occ & ~sup
         tot = max(int(occ.sum()), 1)
         out = dict(unsupported_fraction=float(unsup.sum() / tot), floating_fraction=float(float_ / tot),
@@ -295,12 +351,18 @@ class VoxelSolid:
             loops = []
             if m.any():
                 dist = ndi.distance_transform_edt(m) * p
-                gen = contourpy.contour_generator(z=dist.T)
                 lev, levels = 0.5 * step_over, []
                 while dist.max() >= lev:
                     levels.append(lev); lev += step_over
                 rings = []
                 for li, lv in enumerate(levels if k % 2 == 0 else levels[::-1]):
+                    # a ring only where there is room for it: a strip barely wider than a bead would
+                    # otherwise get two rings a hair apart. Such strips are left to the skeleton pass.
+                    core = dist >= lv + 0.3 * step_over
+                    if not core.any():
+                        continue
+                    room = (dist >= lv) & (ndi.distance_transform_edt(~core) * p <= 0.3 * step_over + 1.5 * p)
+                    gen = contourpy.contour_generator(z=np.where(room, dist, np.minimum(dist, lv - 0.5 * p)).T)
                     for c in gen.lines(lv):
                         if len(c) >= 4 and np.linalg.norm(c.max(0) - c.min(0)) * p > 0.6 * step_over:
                             rings.append(c if (k + li) % 2 == 0 else c[::-1])
@@ -311,7 +373,7 @@ class VoxelSolid:
                     dr.line([tuple(v) for v in c], fill=1, width=1)
                 covered = np.asarray(img, bool).T
                 d2 = ndi.distance_transform_edt(~covered) * p if covered.any() else np.full(m.shape, np.inf)
-                un = m & (d2 > 0.62 * step_over)
+                un = m & (d2 > 0.70 * step_over)
                 walls = []
                 if un.any():
                     lab, n = ndi.label(un)

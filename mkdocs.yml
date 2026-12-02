@@ -39,6 +39,7 @@ nav:
   - Worked example, an impeller: impeller.md
   - From a photo to defect maps: defects.md
   - Any part from images: generic.md
+  - More parts and alloys: more_parts.md
   - Models:
       - Melt pool: meltpool.md
       - Whole part: partscale.md
