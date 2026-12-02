@@ -3,3 +3,4 @@ recursive-include docs *.md *.png *.gif
 recursive-include examples *.py
 recursive-include tests *.py
 recursive-include website *
+recursive-exclude website/video *

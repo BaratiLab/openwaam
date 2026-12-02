@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/images/logo.svg" alt="OpenWAAM logo" width="120"></p>
+
 # OpenWAAM
 
 Open-source, multi-scale simulation of wire arc additive manufacturing (WAAM):

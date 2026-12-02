@@ -6,6 +6,8 @@ repo_name: BaratiLab/openwaam
 copyright: MIT licence. Barati Farimani Lab, Carnegie Mellon University.
 theme:
   name: material
+  logo: images/logo-light.svg
+  favicon: images/favicon-32.png
   features: [navigation.sections, navigation.top, content.code.copy, toc.follow]
   palette:
     - media: "(prefers-color-scheme: light)"
