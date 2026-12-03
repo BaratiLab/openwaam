@@ -25,7 +25,13 @@ PyBullet then read the same file, so their kinematics agree.
    Rotation about the wire is left free and used to stay away from joint limits.
 4. **Checks.** Reach, joint-limit margin, joint speed (with re-timing where a limit would be
    exceeded), manipulability.
-5. **Programs.** ABB RAPID with the Arc option, G-code, and a joint-space CSV.
+5. **Programs.** G-code and a joint-space CSV for every case, and for ABB arms a RAPID module with
+   the Arc option. The module declares its tool, work object, seam and weld data, puts the
+   travel speed, voltage, wire feed and current into the weld data, gives every target the
+   orientation and axis configuration of the planned joint solution, starts with a joint move
+   above the part, and holds the dwells and the waits computed for the interpass temperature.
+   See the validation page for how the programs were checked. They have not been run on a
+   controller.
 
 ## PyBullet
 

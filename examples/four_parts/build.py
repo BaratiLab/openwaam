@@ -13,7 +13,9 @@ proc = Process(current=140, voltage=18, efficiency=0.75, wire_feed_speed=0.06, w
 s = VoxelSolid(np.load(f"rec_{name}.npy"), 1.5e-3, name)
 plan = plan_build(s, proc, arm="abb_irb2600" if POWER == 1.0 else None, feature_power=None if POWER == 1.0 else {"solid": POWER, "wall": POWER})
 if POWER == 1.0:
-    to_rapid(plan.toolpath, f"{name}.mod", module=name.capitalize())
+    from openwaam.robot import get_arm
+    to_rapid(plan.toolpath, f"{name}.mod", module=name.capitalize(), process=proc, traj=plan.trajectory,
+             arm=get_arm("abb_irb2600"), part_frame=plan.part_frame)
     pickle.dump(dict(plan=plan, est=None, analysis=s.analysis()), open(f"{name}_plan.pkl", "wb"))
 traj = plan.trajectory; crit = criteria_for(mat_name)
 x0, y0 = s._xy0(); probes = {}

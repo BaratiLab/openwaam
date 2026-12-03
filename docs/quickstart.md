@@ -14,8 +14,9 @@ openwaam materials             # list the alloys
 openwaam plan cylinder_ur10e
 ```
 
-Writes the toolpath, the joint trajectory, reach and joint-speed checks, and robot programs
-(`program.mod` for ABB RAPID, `program.gcode`) to `out/cylinder_ur10e/`.
+Writes the toolpath, the joint trajectory, reach and joint-speed checks, and `program.gcode` to
+`out/cylinder_ur10e/`. A case that plans an ABB arm (`wall_irb2600_pybullet`) also gets
+`program.mod`, an ABB RAPID module.
 
 ## One bead with the fluid solver (about 10 minutes)
 

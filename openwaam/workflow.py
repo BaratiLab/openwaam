@@ -74,7 +74,7 @@ def run_part(part, material="IN718", process: Process | None = None, outdir="out
              interpass_temperature=473.15, arm="abb_irb2600", feature_power=None, thermal=True, verbose=True, extra=None):
     """Everything after the geometry: plan, robot program, thermal history, maps, defect indicators.
 
-    Writes part.stl, part.mod (RAPID), part.gcode, report.json and, with
+    Writes part.stl, part.mod (RAPID, for an ABB arm), part.gcode, report.json and, with
     thermal=True, history_maps.png and defect_maps.png. Returns (plan, model, report).
     """
     import json, os
@@ -86,8 +86,16 @@ def run_part(part, material="IN718", process: Process | None = None, outdir="out
     plan = plan_build(part, proc, arm=arm, feature_power=feature_power)
     warnings = plan.part.printability(plan.bead.width)
     plan.part.save_stl(os.path.join(outdir, "part.stl"))
-    to_rapid(plan.toolpath, os.path.join(outdir, "part.mod"), module="Part")
-    to_gcode(plan.toolpath, os.path.join(outdir, "part.gcode"))
+    arm_obj = get_arm(arm) if arm else None
+
+    def export_programs(waits=None):
+        # RAPID is ABB's language: written only for an ABB arm, from the planned joint solution
+        if arm_obj is not None and arm_obj.name.upper().startswith("ABB"):
+            to_rapid(plan.toolpath, os.path.join(outdir, "part.mod"), module="Part", process=proc,
+                     traj=plan.trajectory, arm=arm_obj, part_frame=plan.part_frame, waits=waits)
+        to_gcode(plan.toolpath, os.path.join(outdir, "part.gcode"), waits=waits)
+
+    export_programs()
     mat = get_material(material) if isinstance(material, str) else material
     rep_d = dict(material=mat.name, plan=plan.summary(), warnings=warnings, **(extra or {}))
     if verbose:
@@ -104,6 +112,8 @@ def run_part(part, material="IN718", process: Process | None = None, outdir="out
         plot_maps(f, rep.risk, os.path.join(outdir, "defect_maps.png"), title=f"Defect indicators (0 to 1), {mat.name}",
                   cmaps={k: "magma" for k in rep.risk}, limits={k: (0, 1) for k in rep.risk})
         s = model.summary()
+        if any(v > 0 for v in model.waits.values()):
+            export_programs(waits=model.waits)        # with the waits computed for the interpass temperature
         rep_d.update(build_time=model.t - model.cfg.final_cooling, interpass_wait=model.t_shift,
                      energy_kwh=s["energy_in"] / 3.6e6, defect_score=rep.score, defect_fraction=rep.fraction,
                      criteria=rep.criteria.__dict__)

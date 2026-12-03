@@ -16,7 +16,8 @@ def test_small_case_runs_end_to_end(tmp_path):
     assert rep["robot"]["all_reachable"]
     assert rep["thermal"]["peak_temperature"] > 1800
     assert rep["distortion"]["max_displacement"] > 0
-    for f in ("report.json", "program.mod", "program.gcode", "joint_trajectory.csv", "robot_plan.png",
+    assert not (tmp_path / "program.mod").exists()      # RAPID is written for ABB arms only
+    for f in ("report.json", "program.gcode", "joint_trajectory.csv", "robot_plan.png",
               "thermal_final.png", "thermal_history.png", "thermal_final.vtk", "distortion.png"):
         assert (tmp_path / f).exists(), f
     json.loads((tmp_path / "report.json").read_text())

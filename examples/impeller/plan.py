@@ -29,4 +29,4 @@ t0=time.time(); rt = plan_robot_motion(traj, arm, part_frame=FRAME); print("ik s
 print(json.dumps(rt.info, indent=1, default=float))
 pickle.dump(dict(traj=rt, lh=lh, so=so, imp=imp, proc=proc, frame=FRAME, dwell=DWELL, tp=tp), open("plan.pkl","wb"))
 from openwaam.robot.export import to_rapid, to_gcode, to_joint_csv
-to_rapid(tp, "impeller.mod", module="Impeller"); to_gcode(tp, "impeller.gcode"); to_joint_csv(rt, "impeller_joints.csv", every=10)
+to_rapid(tp, "impeller.mod", module="Impeller", process=proc, traj=rt, arm=arm, part_frame=FRAME); to_gcode(tp, "impeller.gcode"); to_joint_csv(rt, "impeller_joints.csv", every=10)

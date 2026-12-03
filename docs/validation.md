@@ -13,6 +13,7 @@ clean pass.
 | Distortion | Same wall, bow of the plate after unclamping; neutron-diffraction stress in a 20-layer wall and in the plate | Bow 2.55 mm against about 3.4 mm measured (75 %). Wall stress within about 30 MPa from 5 mm above the plate to the top, too low below that | partial; not blind |
 | Bead shape | Three ER70S-6 beads, 212 to 578 J/mm (Elsokaty et al. 2023) | Width 8 to 18 % too large, height 5 to 15 % too low | partial; one setting tuned on the first bead |
 | Arc response | Published melting-rate constants and 26 measured sets of current and wire feed for 1.2 mm steel wire | The assumed slope of -4 A/mm was about twice too steep and the default current too low for its wire feed; replaced in 0.8 by a melting relation that reproduces measured wire feeds within 8 % | failed, then fixed; the slope itself is still not compared with a recorded trace |
+| Robot programs | ABB's RAPID manuals; an independent G-code parser; the planned path | Four faults found in the RAPID export and fixed in 0.9; programs now pass a syntax, declaration and round-trip check | checked on paper, **not run on a controller** |
 | Robot dynamics | ABB's specification of the IRB 2600-12/1.65 (ISO 9283 figures, foundation loads) | Geometry, mass, reach and speeds agree; path deviation 0.26 to 0.49 mm against 0.60 mm and settling 0.07 to 0.11 s against 0.02 s at 5 to 10 m/s2; the model breaks down above that; two errors found and corrected | consistent with the specification, not validated: no measurement on an arm |
 
 ### Temperature and distortion: a four-layer wall
@@ -195,6 +196,37 @@ from friction at reversals, for which there is no measurement. The gearbox
 stiffness, friction and servo gains remain typical values. What would test
 them: a laser-tracker or accelerometer record of a weave on a real arm.
 
+### Robot programs: checked without a controller
+
+We have no ABB controller and no RobotStudio, so no program has been run.
+What can be checked is the text: `examples/validation_programs` reads every
+exported program back and tests it.
+
+| Check | Up to 0.8 | 0.9 |
+|---|---|---|
+| RAPID syntax, argument order, block structure, arc sequence | no faults | no faults |
+| Round trip against the planned path | same sequence, positions within 0.75 micrometres, speeds and dwells equal | the same |
+| G-code read by an independent parser (pygcode) | no rejected lines, agrees with RAPID | the same |
+| Names used but not declared | tool, work object, seam data, weld data | none |
+| Welding speed | only in the speed argument, which ABB's Arc manual says is used in step-wise execution only | in `weld_speed` of the weld data, with voltage, wire feed and current |
+| Axis configuration of the targets | always [0,0,0,0]; the IRB 2600 wall has axis 1 at -3.4 deg, quadrant -1 | from the planned joint solution, 40 of 40 targets |
+| Tool orientation | straight down, whatever the planner reached | the orientation the planner reached |
+| RAPID for a non-ABB arm | written (for example for the UR10e) | not written |
+| Arc power planned per segment | dropped | one weld data per level; `M3 S<per cent>` in G-code |
+| Waits computed for the interpass temperature | missing | `WaitTime` and `G4` before the layer |
+| Start of the program | a linear move from wherever the robot is | a joint move to 50 mm above the part, `ConfJ \On`, then `ConfL \Off` |
+| G-code pause | `G4 P` in seconds only | `P_seconds`, `P_milliseconds` or `S_seconds` |
+
+What is still unproven. The layout of `seamdata` and `arcdata` depends on
+the installed Arc configuration; the module declares them empty in the
+default layout and fills the weld data by name, but only a controller can
+confirm that it loads. The fourth configuration number follows ABB's
+description and is 0 for all postures the examples use; it is untested for
+others. Wire feed is written in mm/s. A power level other than 100 % at an
+unchanged wire feed has to be realised by the power source. Collisions,
+singularities along linear moves and the behaviour of `ConfL \Off` on a
+real path are not covered by a text check.
+
 ## Verified against analytic solutions
 
 | Check | Model | Result |
@@ -260,8 +292,7 @@ them: a laser-tracker or accelerometer record of a weave on a real arm.
   qualitatively. There is no experimental comparison of the current trace or
   of the bead laid by a weaving torch.
 - **Robot presets.** `ur10e` uses the manufacturer's published DH table.
-  `generic_6r` is not a model of any product. The exported RAPID and G-code
-  have not been run on a controller.
+  `generic_6r` is not a model of any product.
 
 ## Known numerical limits
 

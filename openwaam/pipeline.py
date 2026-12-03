@@ -214,8 +214,13 @@ def run_case(case: dict, outdir="out", stages=("meltpool", "plan", "thermal", "d
         viz.plot_robot_plan(traj, arm, outdir / "robot_plan.png", part_frame=frame)
     else:
         viz.plot_robot_plan(traj, None, outdir / "robot_plan.png")
-    to_rapid(tp, outdir / "program.mod")
-    to_gcode(tp, outdir / "program.gcode")
+    def export_programs(waits=None):
+        # RAPID is ABB's language: it is written only when the case plans an ABB arm
+        if arm is not None and arm.name.upper().startswith("ABB"):
+            to_rapid(tp, outdir / "program.mod", process=proc, traj=planned, arm=arm, part_frame=frame, waits=waits)
+        to_gcode(tp, outdir / "program.gcode", waits=waits, **case.get("gcode", {}))
+
+    export_programs()
     report["trajectory"] = dict(duration=traj.duration, arc_time=traj.arc_time(), samples=len(traj.t))
 
     # ---- part-scale thermal
@@ -249,6 +254,8 @@ def run_case(case: dict, outdir="out", stages=("meltpool", "plan", "thermal", "d
         viz.plot_thermal_history(thermal, outdir / "thermal_history.png")
         thermal.to_vtk(outdir / "thermal_final.vtk")
         report["thermal"] = dict(thermal.summary(), wall_time=time.time() - t0)
+        if any(v > 0 for v in thermal.waits.values()):
+            export_programs(waits=thermal.waits)      # the programs now hold the waits the thermal model computed
 
     # ---- distortion
     if "distortion" in stages and thermal is not None:

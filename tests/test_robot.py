@@ -88,7 +88,7 @@ def test_block_raster_and_exports(tmp_path):
     rapid = to_rapid(tp, tmp_path / "p.mod").read_text()
     assert rapid.count("ArcLStart") == rapid.count("ArcLEnd") == 2
     g = to_gcode(tp, tmp_path / "p.gcode").read_text()
-    assert g.count("M3 ;") == g.count("M5 ;") == 2
+    assert g.count("M3 S100 ;") == g.count("M5 ;") == 2
     tr = plan_robot_motion(plan_tcp_trajectory(tp, ds=5e-3), get_arm("ur10e"),
                            part_frame=translate(0.7, 0.0, 0.1))
     csv = np.loadtxt(to_joint_csv(tr, tmp_path / "j.csv"), delimiter=",", skiprows=1)

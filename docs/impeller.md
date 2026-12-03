@@ -80,4 +80,5 @@ rings and by the layers above it.
 - Distortion and residual stress are not computed for this part.
 - The robot was checked for reach, joint limits and joint speed. Collision
   between the torch and the part was not checked.
-- The exported RAPID program has no interpass waits in it.
+- The RAPID program written by `plan.py` holds the fixed dwells only. `run_part` and `openwaam run`
+  write the waits the thermal model computes into the programs. None has been run on a controller.

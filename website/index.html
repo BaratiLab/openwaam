@@ -162,7 +162,7 @@ footer p { max-width: 78ch; }
 </section>
 
 <aside class="status">
-  <p><strong>Research code, version 0.8.</strong> The numerics are verified against analytic solutions. Five comparisons with published data exist: temperature passes, distortion and bead shape are partial, the arc response failed and was replaced, and the robot arm is consistent with its specification but untested against a measurement. <a href="#checked">See what is checked and what is not</a> before trusting a number.</p>
+  <p><strong>Research code, version 0.9.</strong> The numerics are verified against analytic solutions. Five comparisons with published data exist: temperature passes, distortion and bead shape are partial, the arc response failed and was replaced, and the robot arm is consistent with its specification but untested against a measurement. The robot programs are checked as text, not on a controller. <a href="#checked">See what is checked and what is not</a> before trusting a number.</p>
 </aside>
 
 <section class="scale" id="chain">
@@ -244,7 +244,7 @@ footer p { max-width: 78ch; }
           <li>Reach, joint-limit, joint-speed and torque checks</li>
           <li>The part grows as collision geometry behind the torch</li>
           <li>Walls, cylinders, raster-filled blocks, STL outlines</li>
-          <li>ABB RAPID, G-code and joint-trajectory export</li>
+          <li>G-code and joint-trajectory export; complete RAPID modules for ABB arms</li>
         </ul>
         <p>The arm model has link inertias integrated from the meshes, elastic gearboxes, motor friction and a cascaded servo that only sees the motor encoders. Gearbox, friction and servo values are typical for this class of arm, not manufacturer data.</p>
       </div>
@@ -320,7 +320,7 @@ sim.run(1.5)
 print(sim.bead_metrics())
 sim.to_vtk("bead.vtk")</pre>
     </div>
-    <p>Results land in <code>out/&lt;case&gt;/</code>: figures, animations, VTK files, <code>program.mod</code>, <code>program.gcode</code>, a joint trajectory and <code>report.json</code> with every number.</p>
+    <p>Results land in <code>out/&lt;case&gt;/</code>: figures, animations, VTK files, <code>program.gcode</code>, <code>program.mod</code> for ABB arms, a joint trajectory and <code>report.json</code> with every number.</p>
   </div>
 </section>
 
@@ -351,6 +351,7 @@ sim.to_vtk("bead.vtk")</pre>
       <div><strong>Distortion: partial</strong>Same wall: 2.55 mm of bow against about 3.4 mm measured, after a model upgrade and one choice made with the answer in view. Version 0.6 gave 1.45 mm.</div>
       <div><strong>Bead shape: partial</strong>Three published steel beads: width 8 to 18 % too large, height 5 to 15 % too low, with a freezing setting tuned on the first bead.</div>
       <div><strong>Arc response: failed, then fixed</strong>The assumed 4 A/mm of current per millimetre of torch height was about twice too steep, and the default current too low for its wire feed. Version 0.8 uses a wire-melting relation that reproduces measured wire feeds within 8 %.</div>
+      <div><strong>Robot programs: four faults fixed</strong>Read back and checked against ABB&rsquo;s manuals: the welding speed was in the wrong place, four names were undeclared, the axis configuration was fixed at zero and RAPID was written for any arm. Version 0.9 corrects all four. Not run on a controller.</div>
       <div><strong>Robot dynamics: consistent, not validated</strong>Against ABB&rsquo;s specification the arm&rsquo;s geometry, mass and speeds agree, and a 1.6 m/s line deviates 0.26 to 0.49 mm against 0.60 mm. It settles more slowly than the real arm and breaks down above 10 m/s&sup2;. No measurement on an arm.</div>
     </div>
     <p><a href="docs/validation/">The full comparison, with what was tried and what failed.</a></p>
@@ -361,7 +362,7 @@ sim.to_vtk("bead.vtk")</pre>
       <div><strong>Distortion of general parts</strong>The upgraded model needs the bead direction, which only straight walls have so far. For other parts the inherent strain is still uncalibrated.</div>
       <div><strong>Robot at welding speed</strong>Gearbox stiffness, friction and servo gains are typical values. Tracking of a weave has not been compared with a measurement on an arm.</div>
       <div><strong>Arc slope and timing</strong>The change of current with torch height follows from fitted constants and is instantaneous. It has not been compared with a recorded current trace.</div>
-      <div><strong>Robot programs</strong>The exported RAPID and G-code have not been run on a controller.</div>
+      <div><strong>Robot programs on a controller</strong>The RAPID and G-code pass a syntax, declaration and round-trip check, but none has been run on a controller or in RobotStudio.</div>
     </div>
   </div>
 </section>

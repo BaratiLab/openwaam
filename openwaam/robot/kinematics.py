@@ -237,6 +237,28 @@ class UrdfArm(SerialArm):
         self.q_min, self.q_max = np.array(lo), np.array(hi)
         self.qd_max, self.effort = np.array(vel), np.array(eff)
         self.tool = pending                      # fixed transforms after the last joint
+        # the mounting flange (a link named tool0, as in ROS-Industrial models) and what hangs on it:
+        # robot languages want the tool as a frame and a load relative to the flange
+        self.flange_tool = self.tool_mass = self.tool_cog = None
+        names = [j.find("child").get("link") for j in chain]
+        if "tool0" in names:
+            k = names.index("tool0")
+            T, m, mc = np.eye(4), 0.0, np.zeros(3)
+            links = {l.get("name"): l for l in root.findall("link")}
+            for j in chain[k + 1:]:
+                o = j.find("origin")
+                xyz = [float(v) for v in (o.get("xyz", "0 0 0") if o is not None else "0 0 0").split()]
+                rpy = [float(v) for v in (o.get("rpy", "0 0 0") if o is not None else "0 0 0").split()]
+                T = T @ translate(*xyz) @ _rpy(*rpy)
+                inert = links[j.find("child").get("link")].find("inertial")
+                if inert is not None and float(inert.find("mass").get("value")) > 0.01:
+                    mi = float(inert.find("mass").get("value"))
+                    io = inert.find("origin")
+                    c = np.array([float(v) for v in (io.get("xyz", "0 0 0") if io is not None else "0 0 0").split()])
+                    m += mi; mc += mi * (T[:3, :3] @ c + T[:3, 3])
+            self.flange_tool = T
+            if m > 0:
+                self.tool_mass, self.tool_cog = m, mc / m
         self.base = np.eye(4) if base is None else np.asarray(base, dtype=float)
         self.q_home = 0.5 * (self.q_min + self.q_max) if q_home is None else np.asarray(q_home, dtype=float)
         self.a = self.alpha = self.d = self.offset = None

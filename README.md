@@ -17,7 +17,7 @@ package.
 Pure Python on NumPy, SciPy and Numba, with an optional PyBullet robot cell.
 No external solver needed. MIT licence. Website: https://baratilab.github.io/openwaam/
 
-> **Status: research code, version 0.8.** The numerics are verified against
+> **Status: research code, version 0.9.** The numerics are verified against
 > analytic solutions. Five comparisons with published data exist: plate
 > temperatures pass, distortion reaches 75 % of a measured bow, bead shape is
 > within 8 to 18 % on width and 5 to 15 % on height, the arc response failed
@@ -76,7 +76,7 @@ code is used for in welding and WAAM studies, at the scale of one bead.
   trajectory is executed against the arm's inertia, gravity and torque
   limits; the executed motion drives the thermal solver; the part grows as
   collision geometry behind the torch; frames render headless
-- ABB RAPID, G-code and joint-trajectory export
+- G-code and joint-trajectory export, and complete RAPID modules for ABB arms (checked, not run on a controller)
 
 **Robot and fluid solver coupled both ways** (`openwaam cosim`)
 
@@ -130,7 +130,7 @@ be run by name:
     openwaam run        my_wall.yaml -o out/my_wall
 
 Results go to `out/<name>/`: figures (PNG, GIFs of the melt pool and the robot
-cell), VTK files for ParaView, `program.mod`, `program.gcode`,
+cell), VTK files for ParaView, `program.gcode`, `program.mod` for ABB arms,
 `joint_trajectory.csv`, and `report.json` with every number.
 
 To put the robot in PyBullet, set `engine: pybullet` in the case:
