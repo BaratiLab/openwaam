@@ -8,10 +8,10 @@
 name: cosim_weave_bead
 material: ER70S-6
 process:
-  current: 150
-  voltage: 20
+  current: 164
+  voltage: 17.8
   efficiency: 0.8
-  wire_feed_speed: 0.08
+  wire_feed_speed: 0.0667   # m/s (4.0 m/min); with 164 A and 17.8 V a measured set for this wire
   wire_diameter: 0.0012
   travel_speed: 0.008
 meltpool:
@@ -39,4 +39,4 @@ cosim:
   self_regulation: true
   height_control: true
   ctwd_set: 0.015
-  dI_dctwd: -4000          # A/m, depends on the power source
+  # the current follows the torch height through the wire-melting relation; set dI_dctwd (A/m) for a fixed slope

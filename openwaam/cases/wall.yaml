@@ -2,10 +2,10 @@
 name: wall
 material: ER70S-6
 process:
-  current: 150            # A
-  voltage: 20             # V
+  current: 164            # A
+  voltage: 17.8             # V
   efficiency: 0.8
-  wire_feed_speed: 0.08   # m/s  (4.8 m/min)
+  wire_feed_speed: 0.0667   # m/s (4.0 m/min); with 164 A and 17.8 V a measured set for this wire
   wire_diameter: 0.0012   # m
   travel_speed: 0.008     # m/s  (480 mm/min)
 bead:

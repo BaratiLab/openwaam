@@ -35,7 +35,7 @@ def test_weave_trajectory():
 
 
 def test_meltpool_follows_external_torch_and_current():
-    sim = MeltPoolSim(STEEL, Process(current=150), MeltPoolConfig(lx=8e-3, ly=4e-3, lz=6e-3, h=0.5e-3))
+    sim = MeltPoolSim(STEEL, Process(current=150, voltage=20), MeltPoolConfig(lx=8e-3, ly=4e-3, lz=6e-3, h=0.5e-3))
     p0, q0, f0 = sim._p_arc, sim._q0, sim.arc_force
     sim.set_arc(120.0)
     assert sim._lor == pytest.approx((120 / 150) ** 2 * 4e-7 * np.pi * 150 ** 2 / (4 * np.pi ** 2))
@@ -107,7 +107,7 @@ def test_two_way_cosimulation_closes_the_height_loop():
         cs.close()
     s = r.summary
     # the tool tip starts above the bare plate: CTWD too long, so the arc current is low ...
-    assert r.ctwd[0] > 0.016 and r.current[0] < 150.0
+    assert r.ctwd[0] > 0.016 and r.current[0] < Process().current
     # ... the controller lowers the arm, the pool rises, and the gap closes
     assert r.dz[-1] < -2e-4
     assert abs(r.ctwd[-1] - 0.015) < abs(r.ctwd[0] - 0.015)
@@ -123,5 +123,5 @@ def test_uncoupled_reference_keeps_current_constant():
                             coupling=CouplingConfig(robot_dynamics="none", self_regulation=False,
                                                     height_control=False))
     r = cs.run(t_end=0.1, verbose=False)
-    assert np.all(r.current == 150.0) and np.all(r.dz == 0.0)
+    assert np.all(r.current == Process().current) and np.all(r.dz == 0.0)
     assert np.allclose(r.tcp, r.cmd)

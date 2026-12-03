@@ -157,12 +157,12 @@ footer p { max-width: 78ch; }
   </div>
   <figure>
     <img class="shot" src="img/meltpool.gif" width="1430" height="935" alt="Animated melt-pool simulation of one steel bead: temperature field, free surface and liquid velocity in a lengthwise section, a cross-section, and a top view of deposit height.">
-    <figcaption>One bead of ER70S-6 steel at 150 A, 20 V, 4.8 m/min wire and 480 mm/min travel. 0.3 mm cells, 1.5 s of process time, about ten minutes on two cores.</figcaption>
+    <figcaption>One bead of ER70S-6 steel at 164 A, 17.8 V, 4.0 m/min wire and 480 mm/min travel. 0.3 mm cells, 1.5 s of process time, about ten minutes on two cores.</figcaption>
   </figure>
 </section>
 
 <aside class="status">
-  <p><strong>Research code, version 0.7.</strong> The numerics are verified against analytic solutions. Three comparisons with published experiments exist: temperature passes, distortion and bead shape are partial. <a href="#checked">See what is checked and what is not</a> before trusting a number.</p>
+  <p><strong>Research code, version 0.8.</strong> The numerics are verified against analytic solutions. Five comparisons with published data exist: temperature passes, distortion and bead shape are partial, the arc response failed and was replaced, and the robot arm is consistent with its specification but untested against a measurement. <a href="#checked">See what is checked and what is not</a> before trusting a number.</p>
 </aside>
 
 <section class="scale" id="chain">
@@ -350,15 +350,17 @@ sim.to_vtk("bead.vtk")</pre>
       <div><strong>Temperature: passes</strong>Four thermocouples in the plate of a published four-layer wall: peaks of 364, 89, 178 and 210 &deg;C against 364, 103, 192 and 222 &deg;C measured. Run before the data were read.</div>
       <div><strong>Distortion: partial</strong>Same wall: 2.55 mm of bow against about 3.4 mm measured, after a model upgrade and one choice made with the answer in view. Version 0.6 gave 1.45 mm.</div>
       <div><strong>Bead shape: partial</strong>Three published steel beads: width 8 to 18 % too large, height 5 to 15 % too low, with a freezing setting tuned on the first bead.</div>
+      <div><strong>Arc response: failed, then fixed</strong>The assumed 4 A/mm of current per millimetre of torch height was about twice too steep, and the default current too low for its wire feed. Version 0.8 uses a wire-melting relation that reproduces measured wire feeds within 8 %.</div>
+      <div><strong>Robot dynamics: consistent, not validated</strong>Against ABB&rsquo;s specification the arm&rsquo;s geometry, mass and speeds agree, and a 1.6 m/s line deviates 0.26 to 0.49 mm against 0.60 mm. It settles more slowly than the real arm and breaks down above 10 m/s&sup2;. No measurement on an arm.</div>
     </div>
     <p><a href="docs/validation/">The full comparison, with what was tried and what failed.</a></p>
     <h3 style="font-size:28px;text-transform:uppercase;margin-top:12px">Not validated</h3>
     <div class="limits">
             <div><strong>Penetration</strong>Under-predicted. There is no plasma jet, so do not use the dilution.</div>
-      <div><strong>Metal recycling</strong>Detached sub-grid metal is fed back under the wire. Volume is conserved, but about 40 % of the feed takes that route at 0.3 mm.</div>
+      <div><strong>Metal recycling</strong>Detached sub-grid metal is fed back under the wire. Volume is conserved, but about 45 % of the feed takes that route at 0.3 mm.</div>
       <div><strong>Distortion of general parts</strong>The upgraded model needs the bead direction, which only straight walls have so far. For other parts the inherent strain is still uncalibrated.</div>
-      <div><strong>Robot dynamics</strong>Kinematics are the published model. Inertias come from mesh geometry; gearbox, friction and servo values are typical, not measured.</div>
-      <div><strong>Arc response</strong>Current follows CTWD with an assumed slope of 4 A/mm. No comparison with a recorded current trace.</div>
+      <div><strong>Robot at welding speed</strong>Gearbox stiffness, friction and servo gains are typical values. Tracking of a weave has not been compared with a measurement on an arm.</div>
+      <div><strong>Arc slope and timing</strong>The change of current with torch height follows from fitted constants and is instantaneous. It has not been compared with a recorded current trace.</div>
       <div><strong>Robot programs</strong>The exported RAPID and G-code have not been run on a controller.</div>
     </div>
   </div>

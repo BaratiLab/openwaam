@@ -9,7 +9,7 @@ from openwaam import Process, get_material
 from openwaam.meltpool import MeltPoolConfig, MeltPoolSim
 
 sim = MeltPoolSim(get_material("ER70S-6"),
-                  Process(current=150, voltage=20, wire_feed_speed=0.08, travel_speed=0.008),
+                  Process(current=164, voltage=17.8, wire_feed_speed=4.0 / 60, travel_speed=0.008),
                   MeltPoolConfig(h=0.3e-3))
 sim.run(1.5)
 print(sim.bead_metrics())      # width, height, penetration, area (m, m2)
@@ -29,7 +29,7 @@ print(sim.bead_metrics())      # width, height, penetration, area (m, m2)
 
 ## Status
 
-Research code, version 0.7.0, MIT licence, from the Barati Farimani Lab at Carnegie Mellon
+Research code, version 0.8.0, MIT licence, from the Barati Farimani Lab at Carnegie Mellon
 University. The numerics are verified against analytic solutions. Three comparisons with
 published experiments exist: plate temperatures pass, distortion reaches 75 % of a measured
 bow, and bead width and height are within 8 to 18 % and 5 to 15 %. Penetration is

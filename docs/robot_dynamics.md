@@ -85,9 +85,12 @@ steps at 0.5 ms).
                     -- arc reaction force -------------->  torch
 
 * **Self-regulation.** On a constant-voltage source a longer stick-out heats
-  the wire more and the current falls. The model is linear,
-  `I = I0 + dI_dctwd (CTWD - set)`, with -4 A/mm by default. That slope
-  depends on the wire, the gas and the power source and should be measured.
+  the wire more and the current falls. The current comes from the
+  wire-melting relation of the process, `WFS = a I + b L I^2` with
+  `L = CTWD - arc_length`, scaled to the process current at the set-point.
+  For 1.2 mm steel that is about -2.5 A/mm at 140 A and -4 A/mm at 190 A
+  (versions before 0.8 used -4 A/mm throughout). Setting `dI_dctwd` restores
+  a fixed slope. See the validation page for what this rests on.
 * **Height control.** The controller does not read the surface from the fluid
   solver. It infers CTWD from the low-pass-filtered current, the way
   through-the-arc sensing works, and trims the tool height at 50 Hz.
@@ -102,11 +105,11 @@ Same bead, same grid, with and without the arm in the loop
 
 | | Uncoupled (ideal torch, fixed current) | Coupled both ways |
 |---|---|---|
-| CTWD after start-up | 16.2 mm (never corrected) | 15.0 mm, +/- 0.16 mm |
-| Arc current | 150 A constant | starts at 141 A, settles at 150 A, +/- 0.6 A at twice the weave frequency |
-| Tool height | fixed | lowered 1.2 mm by the height controller |
-| Tool-tip error | 0 | up to 0.18 mm |
-| Bead height / width | 2.34 / 8.22 mm | 2.24 / 8.09 mm |
+| CTWD after start-up | 16.3 mm (never corrected) | 15.1 mm, +/- 0.12 mm |
+| Arc current | 164 A constant | starts at 158 A, settles at 164 A, +/- 0.4 A at twice the weave frequency |
+| Tool height | fixed | lowered 1.3 mm by the height controller |
+| Tool-tip error | 0 | up to 0.17 mm |
+| Bead height / width | 1.97 / 7.82 mm | 1.97 / 7.88 mm |
 
 At this travel speed the arm's dynamics barely disturb the bead. The larger
 effect is the height loop: the tool is planned at the expected bead top, but

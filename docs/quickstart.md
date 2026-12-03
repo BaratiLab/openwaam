@@ -62,7 +62,7 @@ from openwaam.robot import BeadModel, Toolpath, get_arm, plan_robot_motion, plan
 from openwaam.robot.kinematics import translate
 
 steel = get_material("ER70S-6")
-process = Process(current=150, voltage=20, wire_feed_speed=0.08, travel_speed=0.008)
+process = Process(current=164, voltage=17.8, wire_feed_speed=4.0 / 60, travel_speed=0.008)
 
 bead = BeadModel.from_process(process, aspect_ratio=3.5)
 path = Toolpath.wall(length=0.08, n_layers=4, layer_height=bead.layer_height_wall(),

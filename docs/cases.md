@@ -23,10 +23,11 @@ values; replace them with your own data for quantitative work.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `current` | 150 | arc current, A |
-| `voltage` | 20 | arc voltage, V |
+| `current` | 164 | arc current, A. Not independent of the wire feed: `Process.equilibrium_current(extension)` gives the current a wire feed draws |
+| `voltage` | 17.8 | arc voltage, V |
 | `efficiency` | 0.8 | fraction of V x I that reaches the workpiece |
-| `wire_feed_speed` | 0.08 | m/s |
+| `wire_feed_speed` | 0.0667 | m/s |
+| `melting_a`, `melting_b` | steel | constants of `WFS = a I + b L I^2`; give both for wires other than steel |
 | `wire_diameter` | 0.0012 | m |
 | `travel_speed` | 0.008 | m/s |
 | `deposition_efficiency` | 0.98 | fraction of the wire that ends up in the bead |
@@ -83,4 +84,4 @@ The fields of [`ThermalConfig`](api/partscale.md): `voxel`, `substrate_thickness
 
 `length`, `weave_amplitude`, `weave_frequency`, `arm`, `part_position`, and the fields of
 [`CouplingConfig`](api/coupling.md): `robot_dynamics`, `self_regulation`, `height_control`,
-`ctwd_set`, `dI_dctwd`, `height_gain`, and others.
+`ctwd_set`, `arc_length`, `dI_dctwd` (unset: current from wire melting), `height_gain`, and others.

@@ -110,6 +110,7 @@ def run_cosimulation(material, process, toolpath, bead_width, arm="abb_irb2600",
 # Two-way coupling of the robot with the melt-pool (free-surface CFD) solver
 # ===========================================================================
 from dataclasses import dataclass, field  # noqa: E402
+from typing import Optional  # noqa: E402
 
 
 @dataclass
@@ -126,7 +127,11 @@ class CouplingConfig:
         * The pool surface computed by the fluid solver, under the wire, closes
           the CTWD: CTWD = set-point + (tool-tip height - surface height).
         * Self-regulation of a constant-voltage arc: a longer stick-out heats
-          the wire more and the current drops, I = I0 + dI_dctwd (CTWD - set).
+          the wire more and the current drops. By default the current comes
+          from the wire-melting relation of the process (Process.equilibrium_current)
+          at the extension CTWD - arc_length, scaled so that it equals the
+          process current at the set-point. Setting dI_dctwd (A/m) replaces
+          that by the straight line I = I0 + dI_dctwd (CTWD - set).
           Heat input, arc pressure and Lorentz force in the fluid solver follow.
         * Through-the-arc height control: the controller infers CTWD from the
           (filtered) current, as arc-voltage/current height sensing does, and
@@ -136,8 +141,9 @@ class CouplingConfig:
           take that on trust).
     """
     ctwd_set: float = 0.015            # m
-    dI_dctwd: float = -4000.0          # A/m. Typical order for 1.2 mm steel wire on a
-    #                                    constant-voltage source; depends on the power source.
+    dI_dctwd: Optional[float] = None   # A/m. None: from wire melting (about -2 A/mm at 140 A and
+    #                                    -4 A/mm at 200 A for 1.2 mm steel). Versions before 0.8 used -4000.
+    arc_length: float = 0.003          # m; extension = CTWD - arc_length. The response is instantaneous.
     self_regulation: bool = True
     height_control: bool = True
     height_gain: float = 3.0           # 1/s
@@ -226,6 +232,24 @@ class CoSimResult:
     summary: dict = field(default_factory=dict)
 
 
+def arc_current(process, cpl, ctwd):
+    """Arc current (A) at a contact-tip-to-work distance, before clipping."""
+    I0 = process.current
+    if cpl.dI_dctwd is not None:
+        return I0 + cpl.dI_dctwd * (ctwd - cpl.ctwd_set)
+    ext = max(ctwd - cpl.arc_length, 1e-4)
+    return I0 * process.equilibrium_current(ext) / process.equilibrium_current(cpl.ctwd_set - cpl.arc_length)
+
+
+def ctwd_from_current(process, cpl, current):
+    """What a through-the-arc height sensor infers: the CTWD at which the arc law gives this current."""
+    I0 = process.current
+    if cpl.dI_dctwd is not None:
+        return cpl.ctwd_set + (current - I0) / cpl.dI_dctwd
+    I_eq = current / I0 * process.equilibrium_current(cpl.ctwd_set - cpl.arc_length)
+    return process.extension_for_current(I_eq) + cpl.arc_length
+
+
 class RobotMeltPoolCoSim:
     """One bead laid by the arm, with the fluid solver and the arm advancing
     together and exchanging data every fluid time step."""
@@ -286,14 +310,14 @@ class RobotMeltPoolCoSim:
             ctwd = cpl.ctwd_set + (tcp[2] - surf)
             current = I0
             if cpl.self_regulation:
-                current = float(np.clip(I0 + cpl.dI_dctwd * (ctwd - cpl.ctwd_set), 0.5 * I0, 1.5 * I0))
+                current = float(np.clip(arc_current(self.proc, cpl, ctwd), 0.5 * I0, 1.5 * I0))
             sim.set_arc(current)
             if self.robot is not None and cpl.arc_reaction_force:
                 self.robot.set_external_force([0.0, 0.0, sim.arc_force])
             a = dt / (cpl.sensor_time_constant + dt)
             I_filt += a * (current - I_filt)
             if cpl.height_control and sim.t >= next_ctl:
-                ctwd_meas = cpl.ctwd_set + (I_filt - I0) / cpl.dI_dctwd if cpl.self_regulation else ctwd
+                ctwd_meas = ctwd_from_current(self.proc, cpl, I_filt) if cpl.self_regulation else ctwd
                 rate = float(np.clip(-cpl.height_gain * (ctwd_meas - cpl.ctwd_set),
                                      -cpl.height_rate_limit, cpl.height_rate_limit))
                 dz += rate / cpl.control_rate

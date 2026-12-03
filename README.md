@@ -17,17 +17,19 @@ package.
 Pure Python on NumPy, SciPy and Numba, with an optional PyBullet robot cell.
 No external solver needed. MIT licence. Website: https://baratilab.github.io/openwaam/
 
-> **Status: research code, version 0.7.** The numerics are verified against
-> analytic solutions. Three comparisons with published experiments exist:
-> plate temperatures pass, distortion reaches 75 % of a measured bow, and bead
-> shape is within 8 to 18 % on width and 5 to 15 % on height. Read
+> **Status: research code, version 0.8.** The numerics are verified against
+> analytic solutions. Five comparisons with published data exist: plate
+> temperatures pass, distortion reaches 75 % of a measured bow, bead shape is
+> within 8 to 18 % on width and 5 to 15 % on height, the arc response failed
+> its check and was replaced, and the robot arm is consistent with its
+> specification but untested against a measurement. Read
 > [docs/validation.md](docs/validation.md) before trusting a number.
 
 ![Melt pool of a single steel bead](docs/images/meltpool_final.png)
 
-*One bead of ER70S-6 at 150 A, 20 V, 4.8 m/min wire, 480 mm/min travel after
+*One bead of ER70S-6 at 164 A, 17.8 V, 4.0 m/min wire, 480 mm/min travel after
 1.5 s (0.3 mm cells, ten minutes on two cores). The predicted bead is
-7.2 mm wide and 2.2 mm high.*
+7.5 mm wide and 2.0 mm high.*
 
 ![ABB IRB 2600 building a wall in PyBullet](docs/images/robot_cell.gif)
 
@@ -148,7 +150,7 @@ from openwaam import Process, get_material
 from openwaam.meltpool import MeltPoolConfig, MeltPoolSim
 
 sim = MeltPoolSim(get_material("ER70S-6"),
-                  Process(current=150, voltage=20, wire_feed_speed=0.08, travel_speed=0.008),
+                  Process(current=164, voltage=17.8, wire_feed_speed=4.0 / 60, travel_speed=0.008),
                   MeltPoolConfig(h=0.3e-3))
 sim.run(1.5)
 print(sim.bead_metrics())      # width, height, penetration, area
@@ -190,7 +192,7 @@ See `examples/python_api.py` for the robot and thermal side, and
 - Robot kinematics are the published model. Link inertias come from the mesh
   geometry at uniform density; gearbox stiffness, friction, servo gains and
   torque limits are typical values, not manufacturer data.
-- The CTWD-to-current slope of the arc is an assumed constant.
+- The current follows torch height through a wire-melting relation with literature constants for steel; it has not been compared with a recorded current trace.
 - Exported robot programs are untested on hardware. Check them on your cell.
 
 ## Roadmap

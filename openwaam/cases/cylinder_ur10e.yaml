@@ -7,7 +7,7 @@ process:
   current: 130
   voltage: 19
   efficiency: 0.8
-  wire_feed_speed: 0.07
+  wire_feed_speed: 0.05     # m/s (3.0 m/min), what 130 A melts at a 12 mm extension
   wire_diameter: 0.0012
   travel_speed: 0.007
 bead:
