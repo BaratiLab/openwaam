@@ -69,6 +69,9 @@ class MeltPoolConfig:
     # solid is a wall for the surface-tension force); "complete" = the liquid
     # wets solid metal fully and spreading is limited only by freezing
     wetting: str = "neutral"
+    # contact angle on frozen metal in degrees, through the liquid, used with
+    # wetting = "neutral": 90 is the neutral wall; smaller wets, larger does not
+    contact_angle: float = 90.0
     gravity: float = -9.81
     # metal transfer: "surface" feeds metal continuously onto the pool under the
     # wire (robust on any grid); "droplets" launches resolved droplets (needs
@@ -82,7 +85,11 @@ class MeltPoolConfig:
     # numerics
     cfl: float = 0.25
     dt_max: float = 2e-4
-    darcy_constant: float = 1e7
+    # Mushy zone. Metal stops flowing altogether once its solid fraction reaches
+    # coherency_fraction. 0.3 with a drag constant of 1e9 was chosen on one measured
+    # bead and checked on two more (docs/validation.md); before 0.7 these were 0.95 and 1e7.
+    darcy_constant: float = 1e9
+    coherency_fraction: float = 0.3
     thinc_beta: float = 2.5
     smooth_passes: int = 2
     remove_flotsam: bool = True    # recycle detached sub-grid wisps of metal through the feed
@@ -383,7 +390,8 @@ class MeltPoolSim:
         np.divide(np.abs(self._n3), np.abs(self._n1) + np.abs(self._n2) + np.abs(self._n3) + 1e-12, out=self._wg[2])
         if cfg.wetting == "neutral":
             K.extend_into_solid(self.alpha, self.T, 0.5 * (mat.T_solidus + mat.T_liquidus),
-                                self._phi, self._known, 5)
+                                self._phi, self._known, 5,
+                                0.0 if cfg.contact_angle == 90.0 else 1.0 / np.tan(np.radians(cfg.contact_angle)))
             K.smooth(self._phi, self._als, self._tmp, cfg.smooth_passes)
             K.normals_curvature(self._als, h, self._n1, self._n2, self._n3, self._gmf, self._kap)
             gmf = self._gmf
@@ -407,7 +415,8 @@ class MeltPoolSim:
                     self._fx, self._fy, self._fz, self._bx, self._by, self._bz,
                     m, cfg.rho_gas, mat.viscosity, cfg.mu_gas, h, dt, cfg.darcy_constant,
                     cfg.gravity, mat.expansion,
-                    1.0 / cfg.gas_relaxation_time if cfg.gas_relaxation_time > 0 else 0.0)
+                    1.0 / cfg.gas_relaxation_time if cfg.gas_relaxation_time > 0 else 0.0,
+                    cfg.coherency_fraction)
         K.divergence(self._us, self._vs, self._ws, h, self._rhs)
         self._rhs *= -1.0 / dt
         its, res = K.pressure_solve(self.p, self._rhs, self._bx, self._by, self._bz, h,

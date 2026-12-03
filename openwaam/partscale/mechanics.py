@@ -164,10 +164,18 @@ class InherentStrainModel:
     inherent_strain : (exx, eyy, ezz) applied to every newly activated element,
         or None for the default -(1 - nu) * yield / E in-plane (the strain that
         leaves a fully restrained layer at yield), zero through the thickness.
+    substrate_strain : optional array (ex, ey, ez) of in-plane strain, or
+        (ex, ey, ez, 3) of (exx, eyy, ezz), for elements that exist from the
+        start: the plate under the bead, which also yields. Applied when the
+        first layer is laid. See ``plastic_strain_from_peak_temperature``.
+    yield_cap : if True the von Mises stress is capped at yield (elastic,
+        perfectly plastic), by initial-strain iterations in every step.
+    yield_field : optional array (ex, ey, ez) of yield stress per element
+        (plate and filler often differ); default is the material's.
     """
 
     def __init__(self, material: Material, active, group, d, origin=(0, 0, 0),
-                 inherent_strain=None):
+                 inherent_strain=None, substrate_strain=None, yield_cap=False, yield_field=None):
         self.mat = material
         self.active = np.asarray(active, dtype=bool)
         self.group = np.asarray(group, dtype=int)
@@ -177,6 +185,16 @@ class InherentStrainModel:
             e = -(1 - material.poisson) * material.yield_stress / material.youngs
             inherent_strain = (e, e, 0.0)
         self.eps0 = np.array(list(inherent_strain) + [0, 0, 0], dtype=float)
+        self.yield_cap = bool(yield_cap)
+        self.sy = (np.full(self.active.shape, material.yield_stress) if yield_field is None
+                   else np.asarray(yield_field, dtype=float))
+        self.eps_sub = None
+        if substrate_strain is not None:
+            e = np.asarray(substrate_strain, dtype=float)
+            if e.ndim == 3:                                   # one in-plane value per element
+                e = np.stack([e, e, np.zeros_like(e)], axis=-1)
+            self.eps_sub = np.zeros(self.active.shape + (6,))
+            self.eps_sub[..., :3] = np.where((self.active & (self.group < 0))[..., None], e, 0.0)
         self.D = elasticity_matrix(material.youngs, material.poisson)
         self.Ke, self.Fe, self.Bc = element_matrices(self.d, self.D)
         ex, ey, ez = self.active.shape
@@ -205,7 +223,95 @@ class InherentStrainModel:
         return cls(material or thermal.mat, active, group, thermal.d * np.array(coarsen),
                    origin, inherent_strain)
 
+    @staticmethod
+    def thermal_shrinkage(material: Material, T_cut=1273.0, T0=300.0):
+        """Inherent strain (exx, eyy, ezz) of deposited metal as plain thermal contraction
+        from the temperature below which it carries stress (T_cut) to T0. It is several
+        times the yield strain, so use it with ``yield_cap=True``: the cap, not the strain,
+        then sets the stress, as in a real bead."""
+        e = -material.cte * (T_cut - T0)
+        return (e, e, e)
+
+    @staticmethod
+    def plastic_strain_from_peak_temperature(T_peak, material: Material, T_cut=1273.0, T0=300.0, yield_stress=None):
+        """Strain left in metal that was heated to T_peak while held by cold metal around it.
+
+        Held in its plane, it yields in compression once cte * dT exceeds yield / E and
+        keeps the excess as plastic strain: e = -(cte * dT - yield / E) in the plane,
+        -2 e through the thickness (plastic flow keeps volume). Zero where the plate
+        stayed cool. Returns an array (..., 3); use it as ``substrate_strain`` with
+        ``yield_cap=True``, which handles the yielding back in tension on cooling."""
+        sy = material.yield_stress if yield_stress is None else yield_stress
+        dT = np.minimum(np.asarray(T_peak, dtype=float), T_cut) - T0
+        e = -np.clip(material.cte * dT - sy / material.youngs, 0.0, None)
+        return np.stack([e, e, -2 * e], axis=-1)
+
     # ---------------------------------------------------------------- solve
+    def _factor(self, K, fixed):
+        """Solver for K with the fixed dofs removed: returns f -> u. Factorises once when small enough."""
+        n = K.shape[0]
+        used = np.zeros(n, dtype=bool)
+        used[np.unique(K.indices)] = True
+        idx = np.nonzero(used & ~fixed)[0]
+        if idx.size == 0:
+            return lambda f: np.zeros(n)
+        Kff = K[idx][:, idx].tocsc()
+        if idx.size < 60000:
+            lu = spla.splu(Kff)
+
+            def solve(f):
+                u = np.zeros(n)
+                u[idx] = lu.solve(f[idx])
+                return u
+        else:
+            M = sp.diags(1.0 / Kff.diagonal())
+
+            def solve(f):
+                u = np.zeros(n)
+                sol, info = spla.cg(Kff, f[idx], M=M, rtol=1e-8, maxiter=20000)
+                if info != 0:
+                    raise RuntimeError(f"distortion solve did not converge (info={info})")
+                u[idx] = sol
+                return u
+        return solve
+
+    def _plastic_strain(self, stress, mask):
+        """Strain increment (ne, 6) that returns the von Mises stress of the masked elements to yield."""
+        s = stress[mask]
+        p = s[:, :3].mean(axis=1)
+        dev = s.copy()
+        dev[:, :3] -= p[:, None]
+        vm = np.sqrt(1.5 * (np.sum(dev[:, :3] ** 2, axis=1) + 2 * np.sum(dev[:, 3:] ** 2, axis=1)))
+        sy = self.sy[mask]
+        over = np.clip(1.0 - sy / np.maximum(vm, 1e-9), 0.0, None)
+        dsig = dev * over[:, None]                       # deviatoric stress to remove
+        G = self.mat.youngs / (2 * (1 + self.mat.poisson))
+        deps = dsig / (2 * G)
+        deps[:, 3:] *= 2.0                               # engineering shear
+        return deps, float((vm / sy).max()) if len(vm) else 0.0
+
+    def _equilibrate(self, solve, mask, deps, state, tol=0.01, max_iter=60):
+        """Add the strain increment deps (ne, 6) to the masked elements, solve, and
+        (with yield_cap) iterate plastic corrections until the stress is within tol of yield."""
+        u, Ue, stress, eps_tot = state
+        n = u.size
+        ed = self.edof[mask]
+        DB = self.D @ self.Bc
+        for it in range(max_iter + 1):
+            f = np.zeros(n)
+            np.add.at(f, ed.ravel(), (deps @ self.Fe.T).ravel())
+            du = solve(f)
+            u += du
+            Ue[mask] += du[ed]
+            stress[mask] += du[ed] @ DB.T - deps @ self.D.T
+            eps_tot[mask] += deps
+            if not self.yield_cap:
+                break
+            deps, ratio = self._plastic_strain(stress, mask)
+            if ratio <= 1.0 + tol or it == max_iter:
+                break
+        return u, Ue, stress, eps_tot
+
     def _assemble(self, mask):
         ed = self.edof[mask]                     # (ne, 24)
         ne = len(ed)
@@ -250,25 +356,24 @@ class InherentStrainModel:
                                  nid[:m[0] + 1, -m[1] - 1:, 0].ravel(), nid[-m[0] - 1:, -m[1] - 1:, 0].ravel()])
         fixed[(3 * bn[:, None] + np.arange(3)).ravel()] = True
 
+        DB = self.D @ self.Bc
         u = np.zeros(n)
         Ue = np.zeros(self.shape + (24,))     # element nodal displacement since birth
         stress = np.zeros(self.shape + (6,))
+        eps_tot = np.zeros(self.shape + (6,))  # inherent plus plastic strain of each element
+        state = (u, Ue, stress, eps_tot)
         steps = sorted(g for g in np.unique(self.group[self.active]) if g >= 0)
-        f0 = self.Fe @ self.eps0
-        DB = self.D @ self.Bc
-        for g in steps:
+        for i, g in enumerate(steps):
             mask = self.active & (self.group <= g)
             new = self.active & (self.group == g)
-            K = self._assemble(mask)
-            f = np.zeros(n)
-            np.add.at(f, self.edof[new].ravel(), np.tile(f0, int(new.sum())))
-            du = self._solve(K, f, fixed)
-            u += du
-            Ue[mask] += du[self.edof[mask]]
-            stress[mask] += du[self.edof[mask]] @ DB.T
-            stress[new] -= self.D @ self.eps0
+            solve = self._factor(self._assemble(mask), fixed)
+            deps = np.where(new[mask][:, None], self.eps0[None, :], 0.0)
+            if i == 0 and self.eps_sub is not None:
+                deps = deps + self.eps_sub[mask]
+            state = self._equilibrate(solve, mask, deps, state)
             if verbose:
-                print(f"  layer group {g}: {int(mask.sum())} elements, max |du| = {np.abs(du).max()*1e3:.3f} mm")
+                print(f"  layer group {g}: {int(mask.sum())} elements, max |u| = {np.abs(state[0]).max()*1e3:.3f} mm")
+        u, Ue, stress, eps_tot = state
         u_clamped = u.copy()
         s_clamped = stress.copy()
 
@@ -276,9 +381,7 @@ class InherentStrainModel:
         mask = self.active
         K = self._assemble(mask)
         fint = np.zeros(n)
-        born = mask & (self.group >= 0)
-        fe = Ue[mask] @ self.Ke                       # Ke is symmetric
-        fe -= np.where(born[mask][:, None], f0[None, :], 0.0)
+        fe = Ue[mask] @ self.Ke - eps_tot[mask] @ self.Fe.T      # Ke is symmetric
         np.add.at(fint, self.edof[mask].ravel(), fe.ravel())
         bot = np.argwhere(self.active[:, :, 0])
         if len(bot) == 0:
@@ -291,10 +394,15 @@ class InherentStrainModel:
         fr = np.zeros(n, dtype=bool)
         a, b, c = nid[i0, j0, 0], nid[i1, j0, 0], nid[i0, j1, 0]
         fr[[3 * a, 3 * a + 1, 3 * a + 2, 3 * b + 1, 3 * b + 2, 3 * c + 2]] = True
-        du = self._solve(K, -fint, fr)
+        solve = self._factor(K, fr)
+        du = solve(-fint)
         u_rel = u + du
         stress = stress.copy()
         stress[mask] += du[self.edof[mask]] @ DB.T
+        if self.yield_cap:                                # unloading is nearly elastic; correct what is not
+            state = self._equilibrate(solve, mask, self._plastic_strain(stress, mask)[0],
+                                      (u_rel, Ue.copy(), stress, eps_tot.copy()))
+            u_rel, stress = state[0], state[2]
         U = u_rel.reshape(self.nn + (3,))
         Uc = u_clamped.reshape(self.nn + (3,))
         return DistortionResult(self.origin, self.d, self.shape, self.active, Uc, U,

@@ -64,13 +64,13 @@ torch waits until the point where the arc will strike is below 200 C
 | Arc on | 3 h 10 min |
 | Waiting for the interpass temperature | 55 min |
 | Arc energy | 6.0 kWh |
-| Mean part temperature when a layer starts | 190 to 240 C until layer 15, then falling |
+| Mean part temperature when a layer starts | 120 to 190 C in the first dozen layers, falling to about 80 C at the top |
 
-Two things to take from it. The start point reaches 200 C while the part as a
-whole is still at about 230 C, so a single pyrometer spot understates how hot the
-hub is. And the blades cool fast between layers, but a point in the hub core is taken
-back above 500 C seventeen times after it is laid, by the neighbouring rings and
-by the layers above it.
+Two things to take from it. The wait before a layer is not constant (none to about
+140 s), and the part as a whole cools through the build as the hub narrows and the
+blades take over. And the blades cool fast between layers, but a point in the hub core
+is taken back above 500 C some sixteen times after it is laid, by the neighbouring
+rings and by the layers above it.
 
 ## What this is not
 

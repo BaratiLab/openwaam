@@ -18,6 +18,10 @@ meltpool:
   time: 1.5
   frames: 12
   h: 0.0004
+  # mushy-zone settings of versions before 0.7, kept so that the documented results of this case reproduce;
+  # delete the two lines to use the current defaults (0.3 and 1e9), which give a narrower, taller bead
+  coherency_fraction: 0.95
+  darcy_constant: 1.0e+7
   lx: 0.022
   ly: 0.012
   lz: 0.009

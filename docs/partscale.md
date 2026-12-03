@@ -32,7 +32,20 @@ released.
 !!! warning "Calibrate the inherent strain"
     The default strain is the shrinkage that leaves a fully restrained layer at yield. It is
     a starting value. Distortion magnitudes are only as good as its calibration against a
-    measured deflection.
+    measured deflection. On a published four-layer wall it gave 42 % of the measured bow.
+
+Version 0.7 adds a better-founded option for straight beads: thermal contraction of the
+deposit along the bead with the stress capped at yield, plus the yielding of the plate under
+the bead, taken from the thermal model's peak temperature. It gave 75 % of the measured bow
+on the same wall; see [what has been checked](validation.md).
+
+```python
+e = InherentStrainModel.thermal_shrinkage(material)[0]
+sub = InherentStrainModel.plastic_strain_from_peak_temperature(T_peak_plate, material)
+sub[..., 1:] = 0.0                                   # along the bead (x) only
+fem = InherentStrainModel(material, active, group, d, inherent_strain=(e, 0, 0),
+                          substrate_strain=sub, yield_cap=True)
+```
 
 The model is linear elastic, so stresses while clamped can exceed yield.
 

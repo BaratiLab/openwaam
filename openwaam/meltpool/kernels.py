@@ -173,13 +173,47 @@ def normals_curvature(als, h, n1, n2, n3, gmag, kappa):
 
 
 @njit(cache=True)
-def extend_into_solid(alpha, T, T_mid, phi, known, passes):
+def _tang(phi, known, i, j, k, d, mark):
+    """Magnitude of the difference of phi across cell (i, j, k) in the two directions
+    perpendicular to axis d, per cell, using only cells that already hold a value."""
+    nx, ny, nz = phi.shape
+    g2 = 0.0
+    for e in range(3):
+        if e == d:
+            continue
+        ia, ja, ka, ib, jb, kb = i, j, k, i, j, k
+        if e == 0:
+            ia, ib = i - 1, i + 1
+        elif e == 1:
+            ja, jb = j - 1, j + 1
+        else:
+            ka, kb = k - 1, k + 1
+        oka = ia >= 0 and ja >= 0 and ka >= 0 and 0.0 < known[ia, ja, ka] < mark
+        okb = ib < nx and jb < ny and kb < nz and 0.0 < known[ib, jb, kb] < mark
+        if oka and okb:
+            g = 0.5 * (phi[ib, jb, kb] - phi[ia, ja, ka])
+        elif okb:
+            g = phi[ib, jb, kb] - phi[i, j, k]
+        elif oka:
+            g = phi[i, j, k] - phi[ia, ja, ka]
+        else:
+            g = 0.0
+        g2 += g * g
+    return np.sqrt(g2)
+
+
+@njit(cache=True)
+def extend_into_solid(alpha, T, T_mid, phi, known, passes, cot=0.0):
     """Liquid/gas indicator with the solid treated as a wall.
 
-    phi = alpha in fluid cells. In solid cells (frozen metal) phi is copied
-    outward from the neighbouring fluid, layer by layer, which is a zero
-    normal-gradient condition at the solid surface: the liquid/gas interface
-    then meets the solid at 90 degrees instead of wetting it completely."""
+    phi = alpha in fluid cells. In solid cells (frozen metal) phi is carried
+    outward from the neighbouring fluid, layer by layer. Copied unchanged
+    (cot = 0) this is a zero normal-gradient condition: the liquid surface
+    meets the solid at 90 degrees. With cot = cot(theta) the copied value is
+    shifted along the wall by one cell times cot(theta), phi + cot * |d phi
+    along the wall|, which continues the surface into the solid as a plane
+    at the contact angle theta (measured through the liquid): theta < 90
+    wets, theta > 90 does not."""
     nx, ny, nz = alpha.shape
     for i in range(nx):
         for j in range(ny):
@@ -196,24 +230,28 @@ def extend_into_solid(alpha, T, T_mid, phi, known, passes):
                         continue
                     sm = 0.0
                     cnt = 0
-                    if i > 0 and 0.0 < known[i - 1, j, k] < mark:
-                        sm += phi[i - 1, j, k]
-                        cnt += 1
-                    if i < nx - 1 and 0.0 < known[i + 1, j, k] < mark:
-                        sm += phi[i + 1, j, k]
-                        cnt += 1
-                    if j > 0 and 0.0 < known[i, j - 1, k] < mark:
-                        sm += phi[i, j - 1, k]
-                        cnt += 1
-                    if j < ny - 1 and 0.0 < known[i, j + 1, k] < mark:
-                        sm += phi[i, j + 1, k]
-                        cnt += 1
-                    if k > 0 and 0.0 < known[i, j, k - 1] < mark:
-                        sm += phi[i, j, k - 1]
-                        cnt += 1
-                    if k < nz - 1 and 0.0 < known[i, j, k + 1] < mark:
-                        sm += phi[i, j, k + 1]
-                        cnt += 1
+                    for q in range(6):
+                        d = q // 2
+                        s = 1 - 2 * (q % 2)
+                        ii, jj, kk = i, j, k
+                        if d == 0:
+                            ii = i + s
+                        elif d == 1:
+                            jj = j + s
+                        else:
+                            kk = k + s
+                        if ii < 0 or jj < 0 or kk < 0 or ii >= nx or jj >= ny or kk >= nz:
+                            continue
+                        if 0.0 < known[ii, jj, kk] < mark:
+                            v = phi[ii, jj, kk]
+                            if cot != 0.0:
+                                v += cot * _tang(phi, known, ii, jj, kk, d, mark)
+                                if v < 0.0:
+                                    v = 0.0
+                                elif v > 1.0:
+                                    v = 1.0
+                            sm += v
+                            cnt += 1
                     if cnt > 0:
                         phi[i, j, k] = sm / cnt
                         known[i, j, k] = mark
@@ -468,7 +506,7 @@ def _dfd(f, i, j, k, d, vel, lo, hi):
 
 @njit(cache=True, parallel=True)
 def predictor(u, v, w, us, vs, ws, alpha, T, fx, fy, fz, bx, by, bz,
-              mat, rho_g, mu_m, mu_g, h, dt, darcy_c, gz, beta_T, gas_drag):
+              mat, rho_g, mu_m, mu_g, h, dt, darcy_c, gz, beta_T, gas_drag, s_block=0.95):
     """Explicit advection + diffusion + body forces, implicit Darcy drag.
 
     Writes the provisional velocity (us, vs, ws) and the projection
@@ -509,7 +547,7 @@ def predictor(u, v, w, us, vs, ws, alpha, T, fx, fy, fz, bx, by, bz,
                     sL = (1.0 - liquid_fraction(T[i - di, j - dj, k - dk], mat)) * min(1.0, 20.0 * aL)
                     sR = (1.0 - liquid_fraction(T[i, j, k], mat)) * min(1.0, 20.0 * aR)
                     S = max(sL, sR)
-                    if S >= 0.95:
+                    if S >= s_block:
                         continue  # frozen: face stays blocked
                     A = darcy_c * S * S / ((1.0 - S) ** 3 + 1e-3)
                     if af < 0.5:

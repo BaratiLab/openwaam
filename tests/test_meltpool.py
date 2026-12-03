@@ -101,3 +101,33 @@ def test_droplet_power_split_is_consistent():
     sim = MeltPoolSim(STEEL, Process(), MeltPoolConfig(lx=8e-3, ly=4e-3, lz=6e-3, h=0.5e-3))
     assert sim.P_surface + sim.P_droplets == pytest.approx(Process().power)
     assert 0 < sim.P_droplets < Process().power
+
+
+@pytest.mark.parametrize("theta, tol", [(60.0, 8.0), (120.0, 8.0)])
+def test_sessile_drop_takes_the_set_contact_angle(theta, tol):
+    """A liquid half-disc on frozen metal, no gravity, settles to a circular cap at the contact angle."""
+    h, R = 0.4e-3, 2e-3
+    mat = STEEL.with_(k_solid=1e-9, k_liquid=1e-9, emissivity=0.0, viscosity=0.2)
+    cfg = _quiet_cfg(two_d=True, symmetry_y=False, lx=12e-3, ly=12e-3, lz=6e-3, h=h, substrate_thickness=1.2e-3,
+                     k_gas=1e-9, T_initial=1000.0, T_ambient=1000.0, contact_angle=theta)
+    sim = MeltPoolSim(mat, Process(current=0.0), cfg)
+    ks = sim.k_substrate
+    ax = [(np.arange(n) - 0.5) * h for n in sim.shape]
+    X, Y, Z = np.meshgrid(*ax, indexing="ij")
+    z0 = Z[0, 0, ks + 1] - 0.5 * h
+    off = (np.arange(8) + 0.5) / 8 - 0.5
+    a = np.zeros(sim.shape)
+    for dx in off:
+        for dz in off:
+            a += ((X + dx * h - 6e-3) ** 2 + (Z + dz * h - z0) ** 2 < R * R) & (Z + dz * h > z0)
+    a /= 64
+    drop = a > 0
+    sim.alpha[drop] = np.maximum(sim.alpha[drop], a[drop])
+    sim.T[drop & (Z > z0)] = 2100.0
+    K.energy_field(sim.alpha, sim.T, sim.m, cfg.rho_gas, cfg.cp_gas, sim.E)
+    sim.run(0.15, verbose=False)
+    al = sim.interior(sim.alpha)
+    height = (al[:, 0, ks:].sum(axis=1) * h).max()
+    width = al[:, 0, ks].sum() * h
+    cap = np.degrees(2 * np.arctan(2 * height / width))
+    assert abs(cap - theta) < tol

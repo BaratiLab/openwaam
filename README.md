@@ -17,10 +17,11 @@ package.
 Pure Python on NumPy, SciPy and Numba, with an optional PyBullet robot cell.
 No external solver needed. MIT licence. Website: https://baratilab.github.io/openwaam/
 
-> **Status: research code, version 0.3.** The numerics are verified against
-> analytic solutions (see [docs/validation.md](docs/validation.md)). Nothing
-> has been validated against experiments yet. Read that page before trusting
-> a number.
+> **Status: research code, version 0.7.** The numerics are verified against
+> analytic solutions. Three comparisons with published experiments exist:
+> plate temperatures pass, distortion reaches 75 % of a measured bow, and bead
+> shape is within 8 to 18 % on width and 5 to 15 % on height. Read
+> [docs/validation.md](docs/validation.md) before trusting a number.
 
 ![Melt pool of a single steel bead](docs/images/meltpool_final.png)
 

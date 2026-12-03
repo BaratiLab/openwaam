@@ -36,7 +36,9 @@ sim.to_vtk("bead.vtk")
 |---|---|
 | `h` | Cell size. 0.3-0.4 mm is practical; halving it costs about eight times more per second simulated. |
 | `symmetry_y` | `true` models half the bead (torch on the `y = 0` plane). A weaving torch needs `false` and `torch_y0 = ly / 2`. |
-| `wetting` | `neutral` (default): liquid meets frozen metal at 90 degrees. `complete`: liquid wets it fully and spreads until it freezes. This is the largest single influence on bead width and height. |
+| `wetting` | `neutral` (default): liquid meets frozen metal at 90 degrees. `complete`: liquid wets it fully and spreads until it freezes. This was thought to be the largest influence on bead shape; the comparison with measured beads showed the mushy-zone settings below matter more. |
+| `contact_angle` | Contact angle on frozen metal in degrees, through the liquid, used with `wetting: neutral`. 90 (default) is the neutral wall. Checked on a sessile drop. |
+| `coherency_fraction`, `darcy_constant` | Metal stops flowing once it is this fraction solid (default 0.3), and is slowed before that by a drag with this constant (default 1e9). Before 0.7 these were 0.95 and 1e7, which let beads run too wide: see [what has been checked](validation.md). |
 | `transfer` | `surface` works on any grid. `droplets` needs about eight cells across a droplet. |
 
 ## Cost

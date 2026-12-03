@@ -14,6 +14,10 @@ meltpool:
                           # still liquid. For a fully solidified section use 3 s or more and a longer lx.
   frames: 12              # snapshots (also assembled into meltpool.gif)
   h: 0.0003               # cell size, m
+  # mushy-zone settings of versions before 0.7, kept so that the documented results of this case reproduce;
+  # delete the two lines to use the current defaults (0.3 and 1e9), which give a narrower, taller bead
+  coherency_fraction: 0.95
+  darcy_constant: 1.0e+7
   lx: 0.026
   ly: 0.006
   lz: 0.009

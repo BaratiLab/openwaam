@@ -77,3 +77,36 @@ def test_bimetal_strip_curvature(ne, n1, n2):
     assert abs(kap) == pytest.approx(abs(6 * e * h1 * h2 / (h1 + h2) ** 3), rel=0.01)
     # while clamped the layer carries E * e
     assert r.von_mises(r.stress_clamped).max() == pytest.approx(STEEL.youngs * abs(e), rel=0.01)
+
+
+def _wall_on_plate(**kw):
+    act = np.ones((20, 9, 8), bool)
+    grp = -np.ones(act.shape, int)
+    act[:, :, 4:] = False
+    act[:, 4, 4:] = True
+    grp[:, 4, 4:] = np.arange(4)[None, :]
+    return InherentStrainModel(STEEL, act, grp, (5e-3, 2.5e-3, 2e-3), **kw)
+
+
+def test_yield_cap_limits_the_stress_of_a_thermal_shrinkage():
+    e = InherentStrainModel.thermal_shrinkage(STEEL)
+    assert e[0] < -5 * STEEL.yield_stress / STEEL.youngs            # far beyond the yield strain
+    free = _wall_on_plate(inherent_strain=(e[0], 0, 0)).run()
+    capped = _wall_on_plate(inherent_strain=(e[0], 0, 0), yield_cap=True).run()
+    assert free.von_mises(free.stress_clamped).max() > 3 * STEEL.yield_stress
+    assert capped.von_mises(capped.stress_clamped).max() < 1.02 * STEEL.yield_stress
+
+
+def test_plate_zone_adds_to_the_bow():
+    def bow(r):
+        w = r.u[:, 0, 0, 2]
+        return w.max() - w.min()
+    e = InherentStrainModel.thermal_shrinkage(STEEL)
+    T_peak = np.full((20, 9, 8), 300.0)
+    T_peak[:, 3:6, 3] = 900.0                                        # hot strip of plate under the bead
+    sub = InherentStrainModel.plastic_strain_from_peak_temperature(T_peak, STEEL)
+    assert sub[0, 0, 0, 0] == 0.0 and sub[0, 4, 3, 0] < 0.0
+    sub[..., 1:] = 0.0
+    a = _wall_on_plate(inherent_strain=(e[0], 0, 0), yield_cap=True).run()
+    b = _wall_on_plate(inherent_strain=(e[0], 0, 0), yield_cap=True, substrate_strain=sub).run()
+    assert bow(b) > 1.1 * bow(a)
