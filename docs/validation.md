@@ -13,7 +13,7 @@ clean pass.
 | Distortion | Same wall, bow of the plate after unclamping; neutron-diffraction stress in a 20-layer wall and in the plate | Bow 2.55 mm against about 3.4 mm measured (75 %). Wall stress within about 30 MPa from 5 mm above the plate to the top, too low below that | partial; not blind |
 | Bead shape | Three ER70S-6 beads, 212 to 578 J/mm (Elsokaty et al. 2023) | Width 8 to 18 % too large, height 5 to 15 % too low | partial; one setting tuned on the first bead |
 | Arc response | Published melting-rate constants and 26 measured sets of current and wire feed for 1.2 mm steel wire | The assumed slope of -4 A/mm was about twice too steep and the default current too low for its wire feed; replaced in 0.8 by a melting relation that reproduces measured wire feeds within 8 % | failed, then fixed; the slope itself is still not compared with a recorded trace |
-| Robot dynamics | ABB's specification of the IRB 2600-12/1.65 (ISO 9283 figures, foundation loads) | Geometry, mass, reach and speeds agree; path deviation 0.26 to 0.49 mm against 0.60 mm and settling 0.07 to 0.11 s against 0.02 s at 5 to 10 m/s2; the model breaks down above that; two errors found | consistent with the specification, not validated: no measurement on an arm |
+| Robot dynamics | ABB's specification of the IRB 2600-12/1.65 (ISO 9283 figures, foundation loads) | Geometry, mass, reach and speeds agree; path deviation 0.26 to 0.49 mm against 0.60 mm and settling 0.07 to 0.11 s against 0.02 s at 5 to 10 m/s2; the model breaks down above that; two errors found and corrected | consistent with the specification, not validated: no measurement on an arm |
 
 ### Temperature and distortion: a four-layer wall
 
@@ -171,10 +171,10 @@ give geometry and limits, ISO 9283 performance at rated load (12 kg) and
 | Weight | 272 kg | 272.0 kg | fitted: one density chosen to give it |
 | Reach to the centre of axis 5 | 1.653 m | 1.653 m | agrees |
 | Maximum axis speeds | 175, 175, 175, 360, 360, 500 deg/s | the same | agrees |
-| Axis 3 range | +75 to -180 deg | +75 to -155 deg | **25 deg short**, inherited from the ROS-Industrial model |
+| Axis 3 range | +75 to -180 deg | +75 to -180 deg | was 25 deg short (inherited from the ROS-Industrial model); corrected |
 | Vertical force on the foundation | 2750 N | 2786 N with 12 kg | agrees within 1.3 % |
 | Tilting torque on the foundation | 3360 N m in operation | 1166 N m at rest, stretched out | below the limit, as it must be |
-| Torque about axis 1 on the foundation | 1120 N m in operation, 3050 N m in an emergency stop | limit 2500 N m | **limit about twice what the real arm exerts** |
+| Torque about axis 1 on the foundation | 1120 N m in operation, 3050 N m in an emergency stop | limit 1120 N m | the limit was 2500 N m, an estimate; set to the published value |
 | Path accuracy, straight line at 1.6 m/s | 0.60 mm (0.55 to 0.68 over the family) | 0.26 mm at 5 m/s2, 0.49 mm at 10, 1.2 mm at 15, 5.5 mm at 20 | same order up to 10 m/s2; fails above |
 | Stabilisation time to within 0.2 mm | 0.02 s (0.00 to 0.09 over the family) | 0.07 s at 5 m/s2, 0.11 s at 10, 0.48 s at 15 | slower than the real arm |
 | Pose and path repeatability | 0.04 and 0.14 mm | not modelled | the model is deterministic, with no backlash |
@@ -184,7 +184,8 @@ it was fitted. The straight-line result depends on the acceleration, which
 ABB does not publish, so agreement at 5 to 10 m/s2 shows the right order of
 magnitude and nothing finer. The model settles three to five times more
 slowly than the specification, and above about 10 m/s2 its tracking error
-grows to millimetres without any torque limit being reached: the servo
+grows to millimetres without any torque limit being reached (the corrected
+axis 1 limit changes none of these results): the servo
 gains and gearbox values are too soft for fast moves. The test line moved
 axes 1, 2, 3 and 5 only, where ISO 9283 asks for all six.
 

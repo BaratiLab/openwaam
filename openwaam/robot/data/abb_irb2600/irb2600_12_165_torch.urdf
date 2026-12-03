@@ -43,7 +43,7 @@
   </link>
   <joint name="joint_1" type="revolute">
     <origin xyz="0 0 0.445" rpy="0 0 0"/><parent link="base_link"/><child link="link_1"/><axis xyz="0 0 1"/>
-    <limit lower="-3.14159" upper="3.14159" effort="2500" velocity="3.054"/><dynamics damping="0.0" friction="0.0"/>
+    <limit lower="-3.14159" upper="3.14159" effort="1120" velocity="3.054"/><dynamics damping="0.0" friction="0.0"/>
   </joint>
   <joint name="joint_2" type="revolute">
     <origin xyz="0.15 0 0" rpy="0 0 0"/><parent link="link_1"/><child link="link_2"/><axis xyz="0 1 0"/>
@@ -51,7 +51,7 @@
   </joint>
   <joint name="joint_3" type="revolute">
     <origin xyz="0 0 0.7" rpy="0 0 0"/><parent link="link_2"/><child link="link_3"/><axis xyz="0 1 0"/>
-    <limit lower="-2.705" upper="1.309" effort="1500" velocity="3.054"/><dynamics damping="0.0" friction="0.0"/>
+    <limit lower="-3.14159" upper="1.309" effort="1500" velocity="3.054"/><dynamics damping="0.0" friction="0.0"/>
   </joint>
   <joint name="joint_4" type="revolute">
     <origin xyz="0 0 0.115" rpy="0 0 0"/><parent link="link_3"/><child link="link_4"/><axis xyz="1 0 0"/>

@@ -19,9 +19,9 @@ TORCH_MASS = 3.0                # kg, torch body
 DRESS_PACK_MASS = 4.0           # kg, cable/hose package share carried at the wrist
 LINKS = ["base_link", "link_1", "link_2", "link_3", "link_4", "link_5", "link_6"]
 JOINTS = [  # name, parent, child, origin, axis, lower, upper, velocity (upstream), effort (estimate)
-    ("joint_1", "base_link", "link_1", (0, 0, 0.445), (0, 0, 1), -3.14159, 3.14159, 3.054, 2500),
+    ("joint_1", "base_link", "link_1", (0, 0, 0.445), (0, 0, 1), -3.14159, 3.14159, 3.054, 1120),   # ABB: torque about axis 1 on the foundation in operation
     ("joint_2", "link_1", "link_2", (0.15, 0, 0), (0, 1, 0), -2.705, 1.658, 3.054, 2500),
-    ("joint_3", "link_2", "link_3", (0, 0, 0.7), (0, 1, 0), -2.705, 1.309, 3.054, 1500),
+    ("joint_3", "link_2", "link_3", (0, 0, 0.7), (0, 1, 0), -3.14159, 1.309, 3.054, 1500),   # ABB: +75 to -180 deg
     ("joint_4", "link_3", "link_4", (0, 0, 0.115), (1, 0, 0), -6.981, 6.981, 6.283, 400),
     ("joint_5", "link_4", "link_5", (0.795, 0, 0), (0, 1, 0), -2.094, 2.094, 6.283, 250),
     ("joint_6", "link_5", "link_6", (0.085, 0, 0), (1, 0, 0), -6.981, 6.981, 8.727, 150),

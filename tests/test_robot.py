@@ -115,3 +115,13 @@ def test_stl_slicing_of_a_tube(tmp_path):
     tp = Toolpath.from_stl(tmp_path / "tube.stl", 2e-3, 8e-3)
     assert tp.n_layers == 10
     assert tp.weld_length == pytest.approx(10 * 2 * np.pi * r, rel=0.01)
+
+
+def test_irb2600_limits_match_the_abb_specification():
+    # ABB product specification 3HAC035959-001: axis 3 works from +75 to -180 degrees, and the
+    # torque about axis 1 on the foundation is 1120 N m in operation
+    from openwaam.robot.kinematics import get_arm
+    arm = get_arm("abb_irb2600")
+    assert np.degrees(arm.q_min[2]) == pytest.approx(-180.0, abs=0.01)
+    assert np.degrees(arm.q_max[2]) == pytest.approx(75.0, abs=0.01)
+    assert arm.effort[0] == pytest.approx(1120.0)
