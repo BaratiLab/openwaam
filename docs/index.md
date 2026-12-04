@@ -29,7 +29,7 @@ print(sim.bead_metrics())      # width, height, penetration, area (m, m2)
 
 ## Status
 
-Research code, version 0.9.0, MIT licence, from the Barati Farimani Lab at Carnegie Mellon
+Research code, version 0.10.0, MIT licence, from the Barati Farimani Lab at Carnegie Mellon
 University. The numerics are verified against analytic solutions. Three comparisons with
 published experiments exist: plate temperatures pass, distortion reaches 75 % of a measured
 bow, and bead width and height are within 8 to 18 % and 5 to 15 %. Penetration is

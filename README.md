@@ -17,11 +17,12 @@ package.
 Pure Python on NumPy, SciPy and Numba, with an optional PyBullet robot cell.
 No external solver needed. MIT licence. Website: https://baratilab.github.io/openwaam/
 
-> **Status: research code, version 0.9.** The numerics are verified against
-> analytic solutions. Five comparisons with published data exist: plate
+> **Status: research code, version 0.10.** The numerics are verified against
+> analytic solutions. Six comparisons with published data exist: plate
 > temperatures pass, distortion reaches 75 % of a measured bow, bead shape is
 > within 8 to 18 % on width and 5 to 15 % on height, the arc response failed
-> its check and was replaced, and the robot arm is consistent with its
+> its check and was replaced, distortion of a multi-bead block fails beyond
+> the order of magnitude, and the robot arm is consistent with its
 > specification but untested against a measurement. Read
 > [docs/validation.md](docs/validation.md) before trusting a number.
 

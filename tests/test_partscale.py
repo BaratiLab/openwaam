@@ -110,3 +110,41 @@ def test_plate_zone_adds_to_the_bow():
     a = _wall_on_plate(inherent_strain=(e[0], 0, 0), yield_cap=True).run()
     b = _wall_on_plate(inherent_strain=(e[0], 0, 0), yield_cap=True, substrate_strain=sub).run()
     assert bow(b) > 1.1 * bow(a)
+
+
+# ---- strain along the bead for beads in any direction; clamps other than the underside
+def _strip_model(axis, **kw):
+    """A plate with one bead across it along x (axis 0) or y (axis 1), shrinking along its length."""
+    from openwaam.partscale import InherentStrainModel
+    mat = get_material("ER70S-6")
+    n = (12, 6, 3) if axis == 0 else (6, 12, 3)
+    act = np.zeros(n, bool); grp = -np.ones(n, int)
+    act[:, :, :2] = True
+    sl = (slice(None), slice(2, 4), 2) if axis == 0 else (slice(2, 4), slice(None), 2)
+    act[sl] = True; grp[sl] = 0
+    d = np.zeros(3); d[axis] = 1.0
+    field = InherentStrainModel.along_direction(-2e-3, np.broadcast_to(d, n + (3,)))
+    return InherentStrainModel(mat, act, grp, (2e-3, 2e-3, 2e-3), inherent_strain=field, **kw), act
+
+
+def test_strain_along_direction_is_the_dyad_of_the_direction():
+    from openwaam.partscale import InherentStrainModel
+    e = InherentStrainModel.along_direction(-1e-3, np.array([[1.0, 0, 0], [0, 1.0, 0], [np.sqrt(0.5), np.sqrt(0.5), 0]]))
+    assert np.allclose(e[0], [-1e-3, 0, 0, 0, 0, 0]) and np.allclose(e[1], [0, -1e-3, 0, 0, 0, 0])
+    assert np.allclose(e[2], [-5e-4, -5e-4, 0, -1e-3, 0, 0])            # engineering shear xy = 2 e dx dy
+
+
+def test_a_bead_along_y_distorts_like_the_same_bead_along_x_turned():
+    rx = _strip_model(0)[0].run(); ry = _strip_model(1)[0].run()
+    assert np.allclose(rx.u[..., 2], np.swapaxes(ry.u[..., 2], 0, 1), atol=1e-9)
+    assert np.allclose(rx.u[..., 0], np.swapaxes(ry.u[..., 1], 0, 1), atol=1e-9)
+    assert np.abs(rx.u[..., 2]).max() > 1e-6
+
+
+def test_clamp_can_be_a_set_of_nodes_and_can_stay_on():
+    fem, act = _strip_model(0)
+    nodes = np.zeros(tuple(s + 1 for s in act.shape), bool)
+    nodes[0, :, :] = True                                               # held along the edge x = 0, like a cantilever
+    r = fem.run(clamp=nodes, release=False)
+    assert np.allclose(r.u[0], 0.0) and np.array_equal(r.u, r.u_clamped)
+    assert abs(r.u[-1, :, 0, 2]).max() > 5 * abs(r.u[1, :, 0, 2]).max()      # the free end moves most

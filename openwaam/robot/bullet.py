@@ -62,6 +62,12 @@ class DriveModel:
     """
     stiffness: tuple = (6.0e5, 6.0e5, 3.5e5, 6.0e4, 4.0e4, 2.0e4)     # N m / rad, gear torsional stiffness
     damping_ratio: float = 0.05                                       # of the motor/gear mode
+    # Lost motion. The gap is 0.2 arc minutes on every axis, well inside the 1 arc minute that
+    # makers of such reducers quote, and with the output-side friction it gives the 40 to 130
+    # micrometres between arriving from either side that was measured on an ABB IRB 1600 at
+    # 10 mm/s (Slamani, Nubiola and Bonev 2012). Borrowed from a sibling arm, not measured on this one.
+    backlash: tuple = (5.8e-5,) * 6                                    # rad, total gap of each gear: no torque passes inside it
+    link_friction: tuple = (5.0, 5.0, 3.0, 0.6, 0.4, 0.2)              # N m, dry friction on the output side (bearings, seals)
     rotor_inertia: tuple = (8.0, 8.0, 4.0, 0.6, 0.4, 0.15)            # kg m2, reflected to the joint
     coulomb: tuple = (40.0, 40.0, 25.0, 6.0, 4.0, 2.0)                # N m
     viscous: tuple = (60.0, 60.0, 30.0, 6.0, 4.0, 2.0)                # N m s / rad
@@ -83,6 +89,7 @@ class FlexibleJointController:
         self.K = np.array(d.stiffness[:n], dtype=float)
         self.Jm = np.array(d.rotor_inertia[:n], dtype=float)
         self.D = 2.0 * d.damping_ratio * np.sqrt(self.K * self.Jm)
+        self.gap = 0.5 * np.array(d.backlash[:n], dtype=float)          # half gap on either side
         self.fc = np.array(d.coulomb[:n], dtype=float)
         self.fv = np.array(d.viscous[:n], dtype=float)
         self.kv = self.Jm * d.velocity_bandwidth
@@ -91,8 +98,11 @@ class FlexibleJointController:
         self.dt = d.time_step
         self.p.setTimeStep(self.dt, **self._c)
         # switch off PyBullet's built-in joint motors: torques come from the gear springs
+        # PyBullet's velocity motor, held at zero speed with a torque limit, is dry friction on the
+        # output side of the gear; with a limit of zero it is switched off
         self.p.setJointMotorControlArray(cell.robot, cell.joint_idx, self.p.VELOCITY_CONTROL,
-                                         forces=[0.0] * n, **self._c)
+                                         targetVelocities=[0.0] * n,
+                                         forces=[float(x) for x in d.link_friction[:n]], **self._c)
         for j in cell.joint_idx:
             self.p.changeDynamics(cell.robot, j, linearDamping=0.0, angularDamping=0.0,
                                   jointDamping=0.0, **self._c)
@@ -110,13 +120,14 @@ class FlexibleJointController:
         self.cell.set_joints(q)
         z = np.zeros_like(q)
         g = self.inverse_dynamics(q, z, z)
-        self.theta = q + g / self.K          # motor angle
+        # motor angle: wound up against gravity, and across the gap on the flank that gravity loads
+        self.theta = q + g / self.K + np.where(np.abs(g) > 1e-6, np.sign(g) * self.gap, 0.0)
         self.omega = z.copy()                # motor speed
         # gravity is carried by the feedforward when it is on, else by the integrator
         self.integ = z.copy() if self.d.feedforward else g.copy()
         self.tau_ff = g.copy()
         self.q_ref, self.qd_ref = q.copy(), z.copy()
-        self._defl = g / self.K if (self.d.feedforward and self.d.deflection_compensation) else 0.0
+        self._defl = (self.theta - q) if (self.d.feedforward and self.d.deflection_compensation) else 0.0
         self.tau_motor = g.copy()
         self.tau_link = g.copy()
         self.peak_motor = np.abs(g)
@@ -130,7 +141,8 @@ class FlexibleJointController:
             rigid = self.inverse_dynamics(self.q_ref, self.qd_ref, qdd_ref)
             fric = self.fc * np.tanh(self.qd_ref / 0.01) + self.fv * self.qd_ref
             self.tau_ff = rigid + fric + self.Jm * np.asarray(qdd_ref, dtype=float)
-            self._defl = rigid / self.K if self.d.deflection_compensation else 0.0
+            self._defl = (rigid / self.K + np.where(np.abs(rigid) > 1e-6, np.sign(rigid) * self.gap, 0.0)
+                          if self.d.deflection_compensation else 0.0)
         else:
             self.tau_ff = np.zeros_like(self.q_ref)
             self._defl = 0.0
@@ -150,7 +162,9 @@ class FlexibleJointController:
         self.integ += np.where(sat, 0.0, self.ki * ev * self.dt)       # anti-windup
         self.saturated = self.saturated or bool(sat.any())
         # gearbox
-        tau_link = self.K * (self.theta - q) + self.D * (self.omega - qd)
+        twist = self.theta - q
+        wind = twist - np.clip(twist, -self.gap, self.gap)             # zero while the teeth are inside the gap
+        tau_link = self.K * wind + np.where(wind != 0.0, self.D * (self.omega - qd), 0.0)
         fric = self.fc * np.tanh(self.omega / 0.01) + self.fv * self.omega
         self.omega += self.dt * (tau - tau_link - fric) / self.Jm
         self.theta += self.dt * self.omega
@@ -163,6 +177,52 @@ class FlexibleJointController:
         p.stepSimulation(**c)
         self.tau_motor, self.tau_link = tau, tau_link
         np.maximum(self.peak_motor, np.abs(tau), out=self.peak_motor)
+
+
+def bidirectional_test(p0, p1, speed=0.010, stations=7, hold=1.5, overrun=0.010, accel=0.05,
+                       arm="abb_irb2600", drive: DriveModel | None = None, rate=250.0) -> dict:
+    """Drive the tool along the line p0 -> p1 and back, stopping at evenly spaced stations, and
+    compare where it stands when it arrives from either side, as a laser interferometer test of
+    a real arm does. Returns the reversal error (m) and the deviations while moving.
+    Positions are in the robot base frame, the torch points down."""
+    from .trajectory import plan_robot_motion
+    p0, p1 = np.asarray(p0, float), np.asarray(p1, float)
+    L = float(np.linalg.norm(p1 - p0)); u = (p1 - p0) / L
+
+    def leg(s0, s1):
+        d_ = abs(s1 - s0); ta = min(speed / accel, np.sqrt(d_ / accel)); v = accel * ta
+        tc = (d_ - accel * ta * ta) / v; T = 2 * ta + tc
+        t = np.arange(0, T + hold, 1 / rate)
+        d = np.where(t < ta, 0.5 * accel * t ** 2,
+                     np.where(t < ta + tc, 0.5 * accel * ta ** 2 + v * (t - ta), d_ - 0.5 * accel * np.clip(T - t, 0, None) ** 2))
+        return s0 + np.sign(s1 - s0) * np.clip(d, 0, d_)
+
+    st_ = np.linspace(0, L, stations)
+    stops = [-overrun] + list(st_) + [L + overrun] + list(st_[::-1]) + [-overrun]
+    s, marks, n = [np.array([-overrun])], [], 1
+    for a, b in zip(stops[:-1], stops[1:]):
+        si = leg(a, b)[1:]
+        s.append(si); n += len(si); marks.append(n - 1 - int(0.2 * rate))      # read 0.2 s before the hold ends
+    s = np.concatenate(s); t = np.arange(len(s)) / rate
+    traj = Trajectory(t=t, pos=p0 + np.outer(s, u), arc=np.zeros(len(t), bool), layer=np.zeros(len(t), int))
+    cell = BulletCell(arm)
+    try:
+        plan = plan_robot_motion(traj, cell.arm, retime=False)
+        if not plan.info["all_reachable"]:
+            raise ValueError("the test line is out of reach")
+        out, stats = cell.execute(plan, dynamics="flexible", drive=drive, dwell_settle=1e9)
+    finally:
+        cell.close()
+    e = out.pos - plan.pos
+    along = e @ u
+    normal = np.linalg.norm(e - np.outer(along, u), axis=1)
+    fwd, bwd = along[marks[0:stations]], along[marks[stations + 1:2 * stations + 1]][::-1]
+    moving = np.abs(np.gradient(s, t)) > 0.5 * speed
+    return dict(speed=speed, length=L, stations=stations,
+                reversal_error_max=float(np.abs(fwd - bwd).max()), reversal_error_mean=float(np.abs(fwd - bwd).mean()),
+                position_error_at_stations_max=float(max(np.abs(fwd).max(), np.abs(bwd).max())),
+                straightness_while_moving_max=float(normal[moving].max()),
+                lag_while_moving_max=float(np.abs(along[moving]).max()), peak_torque=stats.peak_torque)
 
 
 @dataclass

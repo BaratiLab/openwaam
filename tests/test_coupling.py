@@ -66,7 +66,10 @@ def test_flexible_joints_hold_and_deflect_under_gravity():
         assert np.linalg.norm(cell.tcp_world() - tip0) < 1e-5          # holds position
         q = cell.joints()[0]
         g = ctl.inverse_dynamics(q, np.zeros(6), np.zeros(6))
-        assert np.allclose(ctl.theta - q, g / ctl.K, atol=2e-5)        # gear wind-up = torque / stiffness
+        # gear wind-up = torque / stiffness, beyond the half gap on the flank that gravity loads
+        loaded = np.abs(g) > 1.0
+        assert np.allclose((ctl.theta - q)[loaded], (g / ctl.K + np.sign(g) * ctl.gap)[loaded], atol=2e-5)
+        assert np.all(np.abs((ctl.theta - q)[~loaded]) <= ctl.gap[~loaded] + 2e-5)
         assert abs(g[1]) > 100                                         # shoulder really carries the arm
         # without deflection compensation the encoder cannot see the sag at the tool
         ctl2 = FlexibleJointController(cell, DriveModel(deflection_compensation=False))

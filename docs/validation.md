@@ -11,10 +11,11 @@ clean pass.
 |---|---|---|---|
 | Part-scale temperature | Four thermocouples in the plate of a four-layer steel wall (Ding et al. 2011; data from the NAFEMS challenge problem) | Peak temperatures 364, 89, 178 and 210 C against 364, 103, 192 and 222 C measured. Temperature before the next layer 33 to 35 C against 38 to 44 C | passes; run before the data were read |
 | Distortion | Same wall, bow of the plate after unclamping; neutron-diffraction stress in a 20-layer wall and in the plate | Bow 2.55 mm against about 3.4 mm measured (75 %). Wall stress within about 30 MPa from 5 mm above the plate to the top, too low below that | partial; not blind |
+| Distortion, general part | Li et al. 2021: an H13 square on a plate held at one edge, four deposition patterns | along-the-bead option fails on rasters (-1 mm against 16.6); shrinkage in every direction gives the size (10 to 12 mm) but not the difference between patterns (5.7 to 16.6 measured); two fitted fractions bring the four patterns within 8 to 37 % but then miss the wall (1.2 of 3.4 mm) | **fails** as a general model: one calibrated setting per kind of part, order of magnitude otherwise |
 | Bead shape | Three ER70S-6 beads, 212 to 578 J/mm (Elsokaty et al. 2023) | Width 8 to 18 % too large, height 5 to 15 % too low | partial; one setting tuned on the first bead |
 | Arc response | Published melting-rate constants and 26 measured sets of current and wire feed for 1.2 mm steel wire | The assumed slope of -4 A/mm was about twice too steep and the default current too low for its wire feed; replaced in 0.8 by a melting relation that reproduces measured wire feeds within 8 % | failed, then fixed; the slope itself is still not compared with a recorded trace |
 | Robot programs | ABB's RAPID manuals; an independent G-code parser; the planned path | Four faults found in the RAPID export and fixed in 0.9; programs now pass a syntax, declaration and round-trip check | checked on paper, **not run on a controller** |
-| Robot dynamics | ABB's specification of the IRB 2600-12/1.65 (ISO 9283 figures, foundation loads) | Geometry, mass, reach and speeds agree; path deviation 0.26 to 0.49 mm against 0.60 mm and settling 0.07 to 0.11 s against 0.02 s at 5 to 10 m/s2; the model breaks down above that; two errors found and corrected | consistent with the specification, not validated: no measurement on an arm |
+| Robot dynamics | ABB's specification of the IRB 2600-12/1.65 (ISO 9283 figures, foundation loads) | Geometry, mass, reach and speeds agree; path deviation 0.21 to 0.60 mm against 0.60 mm and settling 0.08 to 0.13 s against 0.02 s at 5 to 10 m/s2; the model breaks down above that; two errors found and corrected. At 10 mm/s the model without lost motion was about ten times too accurate against a measured sibling arm; 0.10 adds a gear gap and output friction set on that measurement | consistent with the specification at speed; lost motion borrowed from another arm; no measurement on this arm |
 
 ### Temperature and distortion: a four-layer wall
 
@@ -109,6 +110,83 @@ not been repeated with the new settings. The `single_bead` and
 `cosim_weave_bead` cases pin the old settings so that the results quoted for
 them elsewhere in these pages still reproduce.
 
+### Distortion of a part that is not a straight wall
+
+The option that reached 75 % of the wall's bow lets metal shrink along the
+bead. Version 0.10 lets that direction differ from element to element
+(`InherentStrainModel.along_direction`), activates the deposit bead by bead,
+and accepts any set of clamped nodes, with or without release. That made a
+test on a non-straight part possible, and the model failed it.
+
+**Experiment.** Li, Lin, Xia, Zhang and Fu, Metals 11 (2021) 485: an 80 mm
+square of H13, three layers of 4.9 mm, on a 150 x 150 x 8 mm Q345 plate held
+along one edge; 144 A, 19 V, 0.2 m/min, passes 5.75 mm apart. Four patterns:
+raster in sequence, raster alternating from both sides, square rings from
+the inside out, and from the outside in. Measured: the rise of the free
+end with the plate in its fixture, and S, the summed distance of 36 points
+on the released plate from their best plane. Scripts:
+`examples/validation_plate_patterns`.
+
+![Pattern experiment](images/pattern_validation.png)
+
+| Pattern | Free end, measured | along the bead | every direction | S, measured | along the bead | every direction |
+|---|---|---|---|---|---|---|
+| Raster, in sequence | 16.6 mm | -1.0 | 10.9 | 90.4 mm | 32.2 | 46.1 |
+| Raster, from both sides | 13.0 | -1.1 | 10.2 | 54.9 | 33.5 | 46.9 |
+| Rings, inside out | 10.9 | 4.6 | 10.6 | 30.5 | 23.3 | 44.4 |
+| Rings, outside in | 5.7 | 7.4 | 12.4 | 28.4 | 35.3 | 50.3 |
+
+**Reading.** Shrinkage along the bead only, the convention adopted on the
+wall, is wrong for a raster: the beads run parallel to the clamped edge, so
+the model bends the plate the other way and predicts almost no rise where
+16.6 mm was measured. What lifts the free end there is shrinkage across the
+beads, pass after pass, which that convention leaves out. Shrinkage in every
+direction gives the right size, 10 to 12 mm, but the same for all four
+patterns, where the measurement spans a factor of three; it even ranks the
+best pattern worst. Neither convention sees the order in which heat is put
+in, which is what the experiment is about. A deposit yield strength of
+450 MPa instead of 1000 MPa changes the first case from 10.9 to 9.8 mm.
+
+**What this means.** The inherent-strain model can give the order of
+magnitude of the distortion of a block if metal shrinks in every direction,
+and cannot rank deposition patterns. The along-the-bead option is confined
+to long single-bead walls, where it was set. For general parts the
+distortion output should be read as an order of magnitude only.
+
+**Tuning, and how far it carries.** Two numbers were then fitted to the
+four free-end values: the fraction of the thermal shrinkage applied along
+the bead and the fraction across it, in deposit and plate alike. The
+deposit's yield strength and the vertical strain do not matter here; the
+size follows the strain, because an 8 mm plate does not hold the block.
+
+| | Raster, in sequence | Raster, both sides | Rings, inside out | Rings, outside in | Straight wall (Ding), bow |
+|---|---|---|---|---|---|
+| Measured | 16.6 mm | 13.0 | 10.9 | 5.7 | 3.4 mm |
+| Along the bead (1, 0): the wall setting | -1.0 | -1.1 | 4.6 | 7.4 | 2.6 |
+| Every direction (1, 1) | 10.9 | 10.2 | 10.6 | 12.4 | 1.6 |
+| Tuned on the four patterns (0.35, 1.5) | 15.2 | 15.3 | 7.4 | 7.8 | 1.2 |
+
+With 0.35 along and 1.5 across, the free end is within 8 to 37 % for the
+four patterns, and the released flatness S, which was not fitted, comes
+out at 46, 47, 30 and 31 mm against 90, 55, 31 and 28. The two rasters and
+the two ring patterns still get nearly the same answer each: the order of
+the passes is not in the model, and bead-by-bead activation does not put
+it there (9.5 and 9.7 mm for the rings). And the setting does not carry
+over: on the straight wall it gives 1.2 mm of the 3.4 mm bow, worse than
+the 2.6 mm of the setting chosen on that wall, which in turn fails here.
+So there are two calibrated settings, one for a single-bead wall and one
+for a multi-bead block, each good on the experiment it was set on and
+poor on the other. No single setting was found that fits both, and for a
+part with thin walls and solid sections, like the impeller, neither can be
+trusted beyond the order of magnitude.
+
+Caveats of the comparison: the thermal model stood in ER70S-6 properties
+for both steels and gives 770 to 880 C at the underside where the paper's
+thermocouples peak at about 600 C; H13 transforms to martensite on cooling,
+which the model ignores; the fixture depth, read from a drawing, is about
+7 mm; the free-end values of the two ring patterns were read from a graph;
+the plate is 8.2 mm thick in the mesh. Nothing was tuned.
+
 ### Arc response: current, wire feed and torch height
 
 Up to version 0.7 the current and the wire feed were two unrelated inputs,
@@ -176,9 +254,9 @@ give geometry and limits, ISO 9283 performance at rated load (12 kg) and
 | Vertical force on the foundation | 2750 N | 2786 N with 12 kg | agrees within 1.3 % |
 | Tilting torque on the foundation | 3360 N m in operation | 1166 N m at rest, stretched out | below the limit, as it must be |
 | Torque about axis 1 on the foundation | 1120 N m in operation, 3050 N m in an emergency stop | limit 1120 N m | the limit was 2500 N m, an estimate; set to the published value |
-| Path accuracy, straight line at 1.6 m/s | 0.60 mm (0.55 to 0.68 over the family) | 0.26 mm at 5 m/s2, 0.49 mm at 10, 1.2 mm at 15, 5.5 mm at 20 | same order up to 10 m/s2; fails above |
-| Stabilisation time to within 0.2 mm | 0.02 s (0.00 to 0.09 over the family) | 0.07 s at 5 m/s2, 0.11 s at 10, 0.48 s at 15 | slower than the real arm |
-| Pose and path repeatability | 0.04 and 0.14 mm | not modelled | the model is deterministic, with no backlash |
+| Path accuracy, straight line at 1.6 m/s | 0.60 mm (0.55 to 0.68 over the family) | 0.21 mm at 5 m/s2, 0.60 mm at 10, 1.2 mm at 15, 5.4 mm at 20 | same order up to 10 m/s2; fails above |
+| Stabilisation time to within 0.2 mm | 0.02 s (0.00 to 0.09 over the family) | 0.08 s at 5 m/s2, 0.13 s at 10, 0.43 s at 15 | slower than the real arm |
+| Pose and path repeatability | 0.04 and 0.14 mm | not modelled | the model is deterministic |
 
 How to read this. The geometry is right, and the mass is right only because
 it was fitted. The straight-line result depends on the acceleration, which
@@ -190,11 +268,51 @@ axis 1 limit changes none of these results): the servo
 gains and gearbox values are too soft for fast moves. The test line moved
 axes 1, 2, 3 and 5 only, where ISO 9283 asks for all six.
 
-At welding speed none of this is tested. On the same line at 8 mm/s the
-model's deviation is 0.015 mm, and the 0.17 mm of the weave example comes
-from friction at reversals, for which there is no measurement. The gearbox
-stiffness, friction and servo gains remain typical values. What would test
-them: a laser-tracker or accelerometer record of a weave on a real arm.
+**At welding speed: an indirect comparison with a sibling arm.** No
+low-speed measurement of the IRB 2600 was found. For an ABB IRB 1600,
+Slamani, Nubiola and Bonev (Robotica 30 (2012) 1167; Industrial Robot 39
+(2012) 57) measured straight paths there and back with a laser
+interferometer at tool speeds from 10 mm/s. `robot_low_speed.py` runs the
+same kind of test on the model: a 300 mm line parallel to the base Y axis at
+10 mm/s, forward and backward, stopping at seven stations.
+
+| At 10 mm/s | Measured, IRB 1600 | Model, IRB 2600 |
+|---|---|---|
+| Difference between arriving from the two directions | bidirectional repeatability about 40 to 130 micrometres; backlash error at the tool may exceed 100 | 7 micrometres |
+| Scatter when arriving from one direction | 33 to 64 micrometres | 0: the model is deterministic |
+| Deviation from the line while moving | not found in the sources we could read | 2 micrometres |
+
+The model of version 0.9 was too good by roughly an order of magnitude. It
+had elastic gearboxes but no backlash, no lost motion, no transmission error
+and no geometric error, and those are what the measurements show.
+
+**Lost motion, added in 0.10.** Each gearbox now has a gap inside which no
+torque passes (`DriveModel.backlash`) and dry friction on its output side
+(`link_friction`), which holds the link where the teeth leave it. The
+defaults, 0.2 arc minutes and 0.2 to 5 N m, give 92 micrometres between
+arriving from either side on the test above, inside the measured 40 to 130.
+That is a fit, not a prediction: the values were set on this comparison and
+come from a different arm. Gravity keeps axes 2 and 3 on one flank, so the
+gap shows mainly on axis 1 and the wrist. `bidirectional_test` runs the
+there-and-back test for any line, so the two values can be set on a
+measurement of your own arm.
+
+What the lost motion changes elsewhere:
+
+| | Without | With (0.10 defaults) |
+|---|---|---|
+| Reversal error, 300 mm line at 10 mm/s | 7 micrometres | 92 micrometres |
+| Deviation from that line while moving | 2 micrometres | 48 micrometres |
+| Straight line at 8 mm/s, largest deviation | 0.015 mm | 0.044 mm |
+| Weave example, RMS tool-tip error | 0.057 mm | 0.077 mm |
+| Weave example, largest error across the bead | 0.075 mm | 0.107 mm |
+| Weave example, bead height / width | 1.97 / 7.88 mm | 1.97 / 7.94 mm |
+
+At welding speed the arm's errors are now of the size measured on a real
+arm of the family, and the bead of the weave example barely notices them.
+The gearbox stiffness, friction and servo gains remain typical values. What
+would test all of it: a laser-tracker or accelerometer record of a weave on
+a real arm.
 
 ### Robot programs: checked without a controller
 

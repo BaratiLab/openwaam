@@ -24,6 +24,9 @@ cases) or `cosim.robot_dynamics` (melt-pool co-simulation).
 * **Elastic gearboxes.** Each joint is a two-mass system. The servo only sees
   the motor encoder, as on a real arm, so link-side vibration and gravity sag
   are not directly observable.
+* **Lost motion.** Each gearbox has a gap inside which no torque passes and dry friction on
+  its output side. The defaults reproduce the difference between arriving from either side
+  that was measured on a sibling arm at 10 mm/s; see the validation page.
 * **Deflection compensation.** The servo commands the motor ahead by
   torque/stiffness, which is what a calibrated controller's gravity model
   does. Switch it off and the tool tip sags by a fraction of a millimetre.
@@ -33,8 +36,8 @@ cases) or `cosim.robot_dynamics` (melt-pool co-simulation).
   torch. It is about 0.01 N, six orders of magnitude below the arm's payload.
 
 Checked: the arm holds position to 0.01 mm; gearbox wind-up under gravity
-equals torque/stiffness; a 2 mm, 3 Hz weave is tracked within 0.2 mm
-(amplitude ratio 1.01, phase lag 1 degree).
+equals torque/stiffness beyond the gear gap; a 2 mm, 3 Hz weave is tracked within 0.2 mm
+(amplitude ratio 1.03, phase lag 1 degree).
 
 ## The barriers to going further
 
@@ -105,11 +108,11 @@ Same bead, same grid, with and without the arm in the loop
 
 | | Uncoupled (ideal torch, fixed current) | Coupled both ways |
 |---|---|---|
-| CTWD after start-up | 16.3 mm (never corrected) | 15.1 mm, +/- 0.12 mm |
+| CTWD after start-up | 16.3 mm (never corrected) | 15.0 mm, +/- 0.11 mm |
 | Arc current | 164 A constant | starts at 158 A, settles at 164 A, +/- 0.4 A at twice the weave frequency |
 | Tool height | fixed | lowered 1.3 mm by the height controller |
-| Tool-tip error | 0 | up to 0.17 mm |
-| Bead height / width | 1.97 / 7.82 mm | 1.97 / 7.88 mm |
+| Tool-tip error | 0 | up to 0.17 mm, 0.08 mm RMS |
+| Bead height / width | 1.97 / 7.82 mm | 1.97 / 7.94 mm |
 
 At this travel speed the arm's dynamics barely disturb the bead. The larger
 effect is the height loop: the tool is planned at the expected bead top, but

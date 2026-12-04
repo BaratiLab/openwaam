@@ -87,3 +87,49 @@ def test_cosimulation_end_to_end(tmp_path):
     assert out["thermal"].summary()["peak_temperature"] > 1800
     assert out["executed"].info["executed_by"] == "pybullet"
     assert (tmp_path / "robot_cell.gif").exists() and (tmp_path / "robot_cell.png").exists()
+
+
+# ---- backlash in the gearboxes
+P0_BL, P1_BL = np.array([0.95, -0.03, 0.45]), np.array([0.95, 0.03, 0.45])    # along base Y: mostly axis 1, which gravity does not load
+
+
+def _reversal(drive):
+    from openwaam.robot.bullet import bidirectional_test
+    return bidirectional_test(P0_BL, P1_BL, speed=0.010, stations=3, hold=1.0, drive=drive)
+
+
+def test_no_lost_motion_no_reversal_error():
+    pytest.importorskip("pybullet")
+    from openwaam.robot.bullet import DriveModel
+    r = _reversal(DriveModel(backlash=(0.0,) * 6, link_friction=(0.0,) * 6))
+    assert r["reversal_error_max"] < 15e-6
+
+
+def test_backlash_shows_at_the_tool():
+    pytest.importorskip("pybullet")
+    from openwaam.robot.bullet import DriveModel
+    gap = 2.0e-4                                                              # rad
+    r = _reversal(DriveModel(backlash=(gap, 0, 0, 0, 0, 0), link_friction=(3.0, 0, 0, 0, 0, 0)))
+    assert r["reversal_error_max"] == pytest.approx(gap * 0.95 + 2 * 3.0 / 6.0e5 * 0.95, rel=0.25)   # gap plus friction wind-up, at 0.95 m
+
+
+def test_default_backlash_matches_measured():
+    # ABB IRB 1600 at 10 mm/s: bidirectional repeatability of roughly 40 to 130 micrometres (Slamani et al. 2012)
+    pytest.importorskip("pybullet")
+    r = _reversal(None)
+    assert 40e-6 < r["reversal_error_max"] < 130e-6
+
+
+def test_arm_with_backlash_holds():
+    pytest.importorskip("pybullet")
+    from openwaam.robot.bullet import BulletCell, FlexibleJointController
+    cell = BulletCell("abb_irb2600")
+    try:
+        ctl = FlexibleJointController(cell)
+        ctl.reset(cell.arm.q_home)
+        p0 = cell.tcp_world()
+        for _ in range(2000):
+            ctl.step()
+        assert np.linalg.norm(cell.tcp_world() - p0) < 60e-6
+    finally:
+        cell.close()

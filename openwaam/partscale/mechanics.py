@@ -164,8 +164,12 @@ class InherentStrainModel:
     inherent_strain : (exx, eyy, ezz) applied to every newly activated element,
         or None for the default -(1 - nu) * yield / E in-plane (the strain that
         leaves a fully restrained layer at yield), zero through the thickness.
-    substrate_strain : optional array (ex, ey, ez) of in-plane strain, or
-        (ex, ey, ez, 3) of (exx, eyy, ezz), for elements that exist from the
+        It may also be a field, one strain per element, of shape (ex, ey, ez, 3)
+        or (ex, ey, ez, 6) with engineering shear (xy, yz, zx): this is how a
+        strain along the bead is given when beads run in different directions
+        (see ``along_direction``).
+    substrate_strain : optional array (ex, ey, ez) of in-plane strain,
+        (ex, ey, ez, 3) of (exx, eyy, ezz), or (ex, ey, ez, 6), for elements that exist from the
         start: the plate under the bead, which also yields. Applied when the
         first layer is laid. See ``plastic_strain_from_peak_temperature``.
     yield_cap : if True the von Mises stress is capped at yield (elastic,
@@ -184,7 +188,16 @@ class InherentStrainModel:
         if inherent_strain is None:
             e = -(1 - material.poisson) * material.yield_stress / material.youngs
             inherent_strain = (e, e, 0.0)
-        self.eps0 = np.array(list(inherent_strain) + [0, 0, 0], dtype=float)
+        e0 = np.asarray(inherent_strain, dtype=float)
+        if e0.ndim == 1:                                      # the same strain everywhere
+            self.eps0 = np.array(list(e0) + [0, 0, 0], dtype=float)
+            self.eps_field = None
+        else:                                                 # one strain per element
+            if e0.shape[:3] != self.active.shape or e0.shape[-1] not in (3, 6):
+                raise ValueError("an inherent-strain field must have shape (ex, ey, ez, 3) or (ex, ey, ez, 6)")
+            self.eps_field = np.zeros(self.active.shape + (6,))
+            self.eps_field[..., :e0.shape[-1]] = e0
+            self.eps0 = self.eps_field[self.active & (self.group >= 0)].mean(axis=0)
         self.yield_cap = bool(yield_cap)
         self.sy = (np.full(self.active.shape, material.yield_stress) if yield_field is None
                    else np.asarray(yield_field, dtype=float))
@@ -194,7 +207,7 @@ class InherentStrainModel:
             if e.ndim == 3:                                   # one in-plane value per element
                 e = np.stack([e, e, np.zeros_like(e)], axis=-1)
             self.eps_sub = np.zeros(self.active.shape + (6,))
-            self.eps_sub[..., :3] = np.where((self.active & (self.group < 0))[..., None], e, 0.0)
+            self.eps_sub[..., :e.shape[-1]] = np.where((self.active & (self.group < 0))[..., None], e, 0.0)
         self.D = elasticity_matrix(material.youngs, material.poisson)
         self.Ke, self.Fe, self.Bc = element_matrices(self.d, self.D)
         ex, ey, ez = self.active.shape
@@ -231,6 +244,19 @@ class InherentStrainModel:
         then sets the stress, as in a real bead."""
         e = -material.cte * (T_cut - T0)
         return (e, e, e)
+
+    @staticmethod
+    def along_direction(e, direction):
+        """Strain e along the unit vectors ``direction`` (..., 3) and none across them, as the six
+        components (xx, yy, zz, xy, yz, zx) with engineering shear: e d d^T. ``e`` may be an
+        array matching the leading shape. This is the strain of a bead that shrinks along its
+        length, for a bead in any direction."""
+        d = np.asarray(direction, dtype=float)
+        n = np.linalg.norm(d, axis=-1, keepdims=True)
+        d = np.divide(d, n, out=np.zeros_like(d), where=n > 0)
+        e = np.asarray(e, dtype=float)[..., None] if np.ndim(e) else float(e)
+        return e * np.stack([d[..., 0] ** 2, d[..., 1] ** 2, d[..., 2] ** 2, 2 * d[..., 0] * d[..., 1],
+                             2 * d[..., 1] * d[..., 2], 2 * d[..., 2] * d[..., 0]], axis=-1)
 
     @staticmethod
     def plastic_strain_from_peak_temperature(T_peak, material: Material, T_cut=1273.0, T0=300.0, yield_stress=None):
@@ -341,14 +367,22 @@ class InherentStrainModel:
             u[idx] = sol
         return u
 
-    def run(self, clamp="bottom", verbose=False) -> DistortionResult:
+    def run(self, clamp="bottom", verbose=False, release=True) -> DistortionResult:
         """clamp: "bottom" fixes every node on the underside of the plate
-        during the build; "corners" fixes only the four bottom corner regions."""
+        during the build; "corners" fixes only the four bottom corner regions;
+        a boolean array over the nodes (ex + 1, ey + 1, ez + 1) fixes those nodes.
+        release: False keeps the clamp on, for a part measured in its fixture; the
+        released state then equals the clamped one."""
         ex, ey, ez = self.shape
         n = 3 * int(np.prod(self.nn))
         nid = np.arange(np.prod(self.nn)).reshape(self.nn)
         fixed = np.zeros(n, dtype=bool)
-        if clamp == "bottom":
+        if not isinstance(clamp, str):
+            cm = np.asarray(clamp, dtype=bool)
+            if cm.shape != self.nn:
+                raise ValueError(f"a clamp given as nodes must have shape {self.nn}")
+            bn = nid[cm].ravel()
+        elif clamp == "bottom":
             bn = nid[:, :, 0].ravel()
         else:
             m = max(1, ex // 8), max(1, ey // 8)
@@ -367,7 +401,7 @@ class InherentStrainModel:
             mask = self.active & (self.group <= g)
             new = self.active & (self.group == g)
             solve = self._factor(self._assemble(mask), fixed)
-            deps = np.where(new[mask][:, None], self.eps0[None, :], 0.0)
+            deps = np.where(new[mask][:, None], self.eps0[None, :] if self.eps_field is None else self.eps_field[mask], 0.0)
             if i == 0 and self.eps_sub is not None:
                 deps = deps + self.eps_sub[mask]
             state = self._equilibrate(solve, mask, deps, state)
@@ -376,6 +410,10 @@ class InherentStrainModel:
         u, Ue, stress, eps_tot = state
         u_clamped = u.copy()
         s_clamped = stress.copy()
+        if not release:
+            Uc = u_clamped.reshape(self.nn + (3,))
+            return DistortionResult(self.origin, self.d, self.shape, self.active, Uc, Uc.copy(),
+                                    s_clamped, s_clamped.copy(), len(steps))
 
         # release: remove the clamps, hold rigid-body motion with a 3-2-1 support
         mask = self.active
