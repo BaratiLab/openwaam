@@ -111,6 +111,14 @@ def _volume_cm3(part):
     return None if v is None else float(v) * 1e6
 
 
+def _cost(plan, model, material, rates):
+    from .cost import cost_of_build
+    try:
+        return cost_of_build(plan, model, material, rates)
+    except KeyError:                                         # no wire price for this alloy
+        return None
+
+
 def _check(cid, description, value, limit, unit, basis, confidence, larger_is_worse=True):
     if limit is None or value is None:
         result = "not evaluated"
@@ -120,7 +128,7 @@ def _check(cid, description, value, limit, unit, basis, confidence, larger_is_wo
 
 
 def build_record(plan, model, defect, material, outdir, criteria: AcceptanceCriteria | None = None, distortion: dict | None = None,
-                 part_id=None, operator=None, interpass_limit=None, files=()) -> dict:
+                 part_id=None, operator=None, interpass_limit=None, files=(), rates=None) -> dict:
     """Assemble, check and seal the record of a planned and simulated build. Writes record.json and report.html."""
     import openwaam
     crit = criteria or AcceptanceCriteria()
@@ -166,7 +174,8 @@ def build_record(plan, model, defect, material, outdir, criteria: AcceptanceCrit
             defect_map=dict(summary=ds, regions=defect.regions[:200], regions_listed=min(len(defect.regions), 200),
                             regions_total=len(defect.regions), map_criteria=asdict(defect.criteria),
                             indicator_criteria=asdict(defect.report.criteria), indicators=defect.report.table()),
-            distortion={k: v for k, v in (distortion or {}).items() if k != "result"} or None),
+            distortion={k: v for k, v in (distortion or {}).items() if k != "result"} or None,
+            cost=_cost(plan, model, material, rates)),
         model_status=dict(MODEL_STATUS),
         acceptance_criteria=asdict(crit),
     )

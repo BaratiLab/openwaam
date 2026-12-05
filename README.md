@@ -174,6 +174,12 @@ estimates distortion, checks the result against limits you state, and writes a s
 of conformity; the defect thresholds are uncalibrated. See the documentation page
 "Defect map, distortion and the build record".
 
+### Cost
+
+`openwaam.cost` prices a build (wire, gas, electricity, machine and operator time) from the plan
+and the thermal history, and `cheapest_within` closes a search over settings on cost. The rates are
+assumptions to replace with your own. See the documentation page "Cost of a build".
+
 ## Layout
 
     openwaam/

@@ -42,6 +42,7 @@ nav:
   - From a photo to defect maps: defects.md
   - Any part from images: generic.md
   - Defect map, distortion and the build record: certification.md
+  - Cost of a build: cost.md
   - More parts and alloys: more_parts.md
   - Models:
       - Melt pool: meltpool.md

@@ -46,6 +46,14 @@
 
 ::: openwaam.partscale.mechanics.estimate_distortion
 
+::: openwaam.cost.CostRates
+
+::: openwaam.cost.build_cost
+
+::: openwaam.cost.cost_of_build
+
+::: openwaam.cost.cheapest_within
+
 ::: openwaam.certify.AcceptanceCriteria
 
 ::: openwaam.certify.certify_part

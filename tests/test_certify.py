@@ -85,3 +85,10 @@ def test_defect_limits_are_off_until_the_user_sets_them():
     c = AcceptanceCriteria()
     assert c.max_lack_of_fusion_fraction is None and c.max_porosity_fraction is None
     assert c.max_lack_of_fusion_region_mm3 is None and c.max_porosity_region_mm3 is None
+
+
+def test_the_record_carries_the_cost_of_the_build(record_dir):
+    rec = json.loads((record_dir / "record.json").read_text())
+    c = rec["evidence"]["cost"]
+    assert c["total"] > 0 and c["currency"] == "GBP" and "assumptions" in c["note"]
+    assert abs(sum(c["shares"].values()) - 1.0) < 1e-9

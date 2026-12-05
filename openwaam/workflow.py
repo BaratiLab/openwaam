@@ -119,6 +119,11 @@ def run_part(part, material="IN718", process: Process | None = None, outdir="out
         dm.plot(os.path.join(outdir, "defect_map.png"), title=f"Possible lack of fusion and porosity, {mat.name}")
         dm.regions_csv(os.path.join(outdir, "defect_regions.csv"))
         rep_d.update(defect_map=dm.summary())
+        from .cost import cost_of_build
+        try:
+            rep_d.update(cost=cost_of_build(plan, model, mat))
+        except KeyError:                                     # no wire price for this alloy
+            pass
         rep_d.update(build_time=model.t - model.cfg.final_cooling, interpass_wait=model.t_shift,
                      energy_kwh=s["energy_in"] / 3.6e6, defect_score=rep.score, defect_fraction=rep.fraction,
                      criteria=rep.criteria.__dict__)
