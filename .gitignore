@@ -6,3 +6,4 @@ build/
 dist/
 *.vtk
 _site/
+site/

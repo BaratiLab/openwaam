@@ -262,14 +262,16 @@ def run_case(case: dict, outdir="out", stages=("meltpool", "plan", "thermal", "d
         from .partscale import InherentStrainModel
         dcfg = dict(case.get("distortion", {}))
         t0 = time.time()
+        # setting: wall | block | isotropic (see DISTORTION_SETTINGS); without it, the uniform elastic default
         fem = InherentStrainModel.from_thermal(
             thermal, coarsen=tuple(dcfg.get("coarsen", (3, 3, 1))),
             layers_per_step=dcfg.get("layers_per_step", 1),
-            inherent_strain=dcfg.get("inherent_strain"))
+            inherent_strain=dcfg.get("inherent_strain"), setting=dcfg.get("setting"),
+            fractions=tuple(dcfg["fractions"]) if "fractions" in dcfg else None)
         res = fem.run(clamp=dcfg.get("clamp", "bottom"))
         viz.plot_distortion(res, outdir / "distortion.png")
         res.to_vtk(outdir / "distortion.vtk")
-        report["distortion"] = dict(res.summary(), inherent_strain=fem.eps0[:3].tolist(),
+        report["distortion"] = dict(res.summary(), inherent_strain=fem.eps0[:3].tolist(), setting=dcfg.get("setting"),
                                     wall_time=time.time() - t0)
         if verbose:
             s = report["distortion"]

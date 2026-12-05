@@ -101,6 +101,25 @@ def element_matrices(d, D):
     return Ke, Fe, Bc
 
 
+# Named settings of the inherent-strain model: the fractions of the thermal shrinkage applied along
+# the bead, across it in the plane, and vertically. Each was set on one experiment and fails on the
+# other (docs/validation.md). None predicts the effect of the order of the passes.
+DISTORTION_SETTINGS = {
+    "wall": dict(fractions=(1.0, 0.0, 0.0),
+                 calibrated_on="a four-layer single-bead steel wall (Ding et al. 2011): 2.6 of 3.4 mm of bow",
+                 fails_on="multi-bead blocks: wrong sign for raster beads parallel to a clamped edge",
+                 use_for="long single-bead walls"),
+    "block": dict(fractions=(0.35, 1.5, 0.0),
+                  calibrated_on="an 80 mm multi-bead block in four patterns (Li et al. 2021): free end within 8 to 37 %",
+                  fails_on="single-bead walls: 1.2 of 3.4 mm of bow",
+                  use_for="solid multi-bead sections"),
+    "isotropic": dict(fractions=(1.0, 1.0, 1.0),
+                      calibrated_on="nothing: plain thermal shrinkage in every direction",
+                      fails_on="wall 1.6 of 3.4 mm; block right in size but blind to the pattern",
+                      use_for="a first order of magnitude when the part is neither a wall nor a block"),
+}
+
+
 @dataclass
 class DistortionResult:
     origin: np.ndarray
@@ -219,22 +238,60 @@ class InherentStrainModel:
 
     @classmethod
     def from_thermal(cls, thermal, material=None, coarsen=(3, 3, 1), layers_per_step=1,
-                     inherent_strain=None):
-        """Build the mesh by coarsening a finished ThermalModel."""
+                     inherent_strain=None, setting=None, fractions=None, T_cut=1273.0,
+                     plate_yield=None, deposit_yield=None):
+        """Build the mesh by coarsening a finished ThermalModel.
+
+        setting   "wall", "block" or "isotropic" (see DISTORTION_SETTINGS), or None for the
+                  uniform elastic default of earlier versions. With a setting the deposit gets
+                  its thermal shrinkage along and across each bead in the fractions of that
+                  setting, taken from the direction the thermal model recorded for every voxel;
+                  the plate gets the plastic strain of its peak temperature, distributed the
+                  same way; and the stress is capped at yield.
+        fractions (along, across, vertical) overrides the setting's.
+        """
         cx, cy, cz = coarsen
         act = thermal.t_act < 1e29
         nx, ny, nz = (np.array(act.shape) // np.array(coarsen)) * np.array(coarsen)
         # keep the top of the part: drop cells from the bottom of the substrate if needed
         z0 = act.shape[2] - nz
-        a = act[:nx, :ny, z0:].reshape(nx // cx, cx, ny // cy, cy, nz // cz, cz)
-        frac = a.mean(axis=(1, 3, 5))
-        lay = thermal.layer_of[:nx, :ny, z0:].reshape(nx // cx, cx, ny // cy, cy, nz // cz, cz)
-        lay = lay.max(axis=(1, 3, 5))
+        blk = lambda a: a[:nx, :ny, z0:].reshape((nx // cx, cx, ny // cy, cy, nz // cz, cz) + a.shape[3:])
+        frac = blk(act).mean(axis=(1, 3, 5))
+        lay = blk(thermal.layer_of).max(axis=(1, 3, 5))
         active = frac >= 0.5
         group = np.where(lay >= 0, lay // layers_per_step, -1)
         origin = thermal.origin + np.array([0, 0, z0]) * thermal.d
-        return cls(material or thermal.mat, active, group, thermal.d * np.array(coarsen),
-                   origin, inherent_strain)
+        mat = material or thermal.mat
+        d = thermal.d * np.array(coarsen)
+        if setting is None and fractions is None:
+            return cls(mat, active, group, d, origin, inherent_strain)
+        if fractions is None:
+            if setting not in DISTORTION_SETTINGS:
+                raise ValueError(f"unknown distortion setting {setting!r}; choose from {sorted(DISTORTION_SETTINGS)}")
+            fractions = DISTORTION_SETTINGS[setting]["fractions"]
+        fl, ft, fv = fractions
+        T0 = float(thermal.cfg.T_ambient)
+        dirn = blk(thermal.bead_direction()).mean(axis=(1, 3, 5))
+        nrm = np.linalg.norm(dirn, axis=-1, keepdims=True)
+        dirn = np.divide(dirn, nrm, out=np.zeros_like(dirn), where=nrm > 1e-9)
+        nodir = (nrm[..., 0] <= 1e-9)
+        dirn[nodir] = (1.0, 0.0, 0.0)                         # beads that cancel in a coarse element: no preferred direction
+        across = np.stack([-dirn[..., 1], dirn[..., 0], np.zeros(active.shape)], axis=-1)
+        up = np.zeros(active.shape + (3,)); up[..., 2] = 1.0
+        mix = lambda e, a, b, c: (cls.along_direction(a * e, dirn) + cls.along_direction(b * e, across)
+                                  + cls.along_direction(c * e, up))
+        e_dep = cls.thermal_shrinkage(mat, T_cut=T_cut, T0=T0)[0]
+        fbar = 0.5 * (fl + ft)
+        strain = np.where(nodir[..., None], mix(e_dep, fbar, fbar, fv), mix(e_dep, fl, ft, fv))
+        sy_p = mat.yield_stress if plate_yield is None else plate_yield
+        sy_d = mat.yield_stress if deposit_yield is None else deposit_yield
+        Tp = blk(thermal.Tpeak).mean(axis=(1, 3, 5))
+        e_p = cls.plastic_strain_from_peak_temperature(Tp, mat, T_cut=T_cut, T0=T0, yield_stress=sy_p)[..., 0]
+        sub = np.where(nodir[..., None], mix(e_p, fbar, fbar, -2 * fbar), mix(e_p, fl, ft, -(fl + ft)))
+        sub[group >= 0] = 0.0
+        sy = np.where(group >= 0, sy_d, sy_p)
+        return cls(mat, active, group, d, origin, inherent_strain=strain, substrate_strain=sub,
+                   yield_cap=True, yield_field=sy)
 
     @staticmethod
     def thermal_shrinkage(material: Material, T_cut=1273.0, T0=300.0):
@@ -338,6 +395,22 @@ class InherentStrainModel:
                 break
         return u, Ue, stress, eps_tot
 
+    def _attached(self, mask, fixed_nodes):
+        """The elements of mask that are joined, face to face, to an element holding a clamped node.
+        Anything else is a free body at this step (metal laid before what will hold it) and cannot be solved."""
+        from scipy import ndimage
+        lab, n = ndimage.label(mask)
+        if n <= 1:
+            return mask
+        ex, ey, ez = self.shape
+        held = np.zeros(self.shape, dtype=bool)
+        for a in (0, 1):
+            for b in (0, 1):
+                for c in (0, 1):
+                    held |= fixed_nodes[a:a + ex, b:b + ey, c:c + ez]
+        keep = np.unique(lab[held & mask])
+        return mask & np.isin(lab, keep[keep > 0])
+
     def _assemble(self, mask):
         ed = self.edof[mask]                     # (ne, 24)
         ne = len(ed)
@@ -389,6 +462,7 @@ class InherentStrainModel:
             bn = np.concatenate([nid[:m[0] + 1, :m[1] + 1, 0].ravel(), nid[-m[0] - 1:, :m[1] + 1, 0].ravel(),
                                  nid[:m[0] + 1, -m[1] - 1:, 0].ravel(), nid[-m[0] - 1:, -m[1] - 1:, 0].ravel()])
         fixed[(3 * bn[:, None] + np.arange(3)).ravel()] = True
+        fixed_nodes = np.zeros(self.nn, dtype=bool); fixed_nodes.ravel()[bn] = True
 
         DB = self.D @ self.Bc
         u = np.zeros(n)
@@ -397,9 +471,11 @@ class InherentStrainModel:
         eps_tot = np.zeros(self.shape + (6,))  # inherent plus plastic strain of each element
         state = (u, Ue, stress, eps_tot)
         steps = sorted(g for g in np.unique(self.group[self.active]) if g >= 0)
+        strained = np.zeros(self.shape, dtype=bool)          # elements that have received their inherent strain
         for i, g in enumerate(steps):
-            mask = self.active & (self.group <= g)
-            new = self.active & (self.group == g)
+            mask = self._attached(self.active & (self.group <= g), fixed_nodes)
+            new = mask & (self.group >= 0) & ~strained        # born now, or born earlier and only now attached
+            strained |= new
             solve = self._factor(self._assemble(mask), fixed)
             deps = np.where(new[mask][:, None], self.eps0[None, :] if self.eps_field is None else self.eps_field[mask], 0.0)
             if i == 0 and self.eps_sub is not None:
@@ -445,3 +521,25 @@ class InherentStrainModel:
         Uc = u_clamped.reshape(self.nn + (3,))
         return DistortionResult(self.origin, self.d, self.shape, self.active, Uc, U,
                                 s_clamped, stress, len(steps))
+
+
+def estimate_distortion(thermal, setting="isotropic", clamp="bottom", release=True, coarsen=(3, 3, 1),
+                        layers_per_step=1, material=None, **kw) -> dict:
+    """Distortion of a finished thermal run with one of the named settings, with what it is worth.
+
+    Returns the summary of the result (max_displacement, substrate_bow, ...) plus the setting, what
+    it was calibrated on, where it fails, a plain statement of confidence, and the DistortionResult
+    itself under "result". Use "wall" for long single-bead walls and "block" for solid multi-bead
+    sections; for anything else the answer is an order of magnitude at best.
+    """
+    if setting not in DISTORTION_SETTINGS:
+        raise ValueError(f"unknown distortion setting {setting!r}; choose from {sorted(DISTORTION_SETTINGS)}")
+    info = DISTORTION_SETTINGS[setting]
+    fem = InherentStrainModel.from_thermal(thermal, material=material, coarsen=coarsen, layers_per_step=layers_per_step,
+                                           setting=setting, **kw)
+    res = fem.run(clamp=clamp, release=release)
+    confidence = ("order of magnitude only: the setting was calibrated on " + info["calibrated_on"]
+                  + "; it fails on " + info["fails_on"] + "; the order of the passes is not modelled")
+    return dict(res.summary(), setting=setting, fractions=list(info["fractions"]), calibrated_on=info["calibrated_on"],
+                fails_on=info["fails_on"], use_for=info["use_for"], confidence=confidence, released=bool(release),
+                result=res)

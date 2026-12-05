@@ -1,16 +1,21 @@
-"""Part-scale thermal history of the impeller build with interpass control."""
+"""Part-scale thermal history of the impeller build with interpass control, then the defect map and distortion.
+
+usage: python thermal.py MATERIAL OUTDIR [interpass K] [voxel m]     e.g.  python thermal.py IN718 in718
+"""
 import numpy as np, pickle, time, sys, json
 from openwaam import get_material
 from openwaam.partscale import ThermalConfig, ThermalModel
 
-P = pickle.load(open("plan.pkl", "rb"))
+import os
+MAT, TAG = sys.argv[1], sys.argv[2]; sys.argv = sys.argv[:1] + sys.argv[3:]
+P = pickle.load(open("plan.pkl", "rb")); os.chdir(TAG)
 traj, lh, so, imp, proc = P["traj"], P["lh"], P["so"], P["imp"], P["proc"]
-mat = get_material("Ti-6Al-4V")
+mat = get_material(MAT); BASE_NAME = mat.name
 import dataclasses
 K_POOL = 3.0      # effective liquid conductivity: stands in for convection in the pool, which this model does not resolve
 mat = dataclasses.replace(mat, k_liquid=mat.k_liquid * K_POOL)
 LIMIT = float(sys.argv[1]) if len(sys.argv) > 1 else 473.15
-VOX = float(sys.argv[2]) if len(sys.argv) > 2 else 3e-3
+VOX = float(sys.argv[2]) if len(sys.argv) > 2 else 2.5e-3
 bench = len(sys.argv) > 3
 def bl(r, z, b=0):
     th = imp.blade_starts()[b][0] + imp.theta(r, z)
@@ -56,3 +61,17 @@ s = m.summary(); json.dump(s, open("thermal_summary.json", "w"), indent=1, defau
 print(json.dumps({k: v for k, v in s.items() if k not in ("interpass_temperature", "interpass_wait")}, default=float))
 print("interpass", {k: round(v) for k, v in s["interpass_temperature"].items()})
 print("waits", {k: round(v) for k, v in s["interpass_wait"].items()})
+# ---- what the finished history says: possible defects, distortion
+from openwaam.defects import defect_map, criteria_for
+from openwaam.partscale import estimate_distortion
+f = m.fields()
+np.savez_compressed("fields.npz", **f)
+dm = defect_map(f, criteria_for(BASE_NAME))
+dm.plot("defect_map.png", title=f"Possible lack of fusion and porosity, {BASE_NAME} impeller"); dm.regions_csv("defect_regions.csv")
+np.savez_compressed("mech_inputs.npz", t_act=m.t_act, layer_of=m.layer_of, Tpeak=m.Tpeak, direction=m._dir, origin=m.origin, d=m.d, nsub=m.nsub)   # enough to redo the distortion
+dist = estimate_distortion(m, setting="isotropic", clamp="bottom")
+res = dist.pop("result")
+np.savez_compressed("after.npz", kind=dm.kind[i0:i1, j0:j1], lof=dm.lof[i0:i1, j0:j1], porosity=dm.porosity[i0:i1, j0:j1],
+                    u=res.u, u_origin=res.origin, u_d=res.d, u_active=res.active)
+json.dump(dict(defect_map=dm.summary(), regions=dm.regions[:20], distortion=dist), open("after.json", "w"), indent=1, default=float)
+print("defects", dm.summary()["lack_of_fusion"], dm.summary()["porosity"]); print("distortion", {k: v for k, v in dist.items() if not isinstance(v, (list, dict))})

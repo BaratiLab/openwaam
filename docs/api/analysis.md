@@ -37,3 +37,21 @@
 ::: openwaam.reconstruct.trellis2_local
 
 ::: openwaam.reconstruct.trellis2_space
+
+::: openwaam.defects.defect_map
+
+::: openwaam.defects.DefectMap
+
+::: openwaam.defects.DefectMapCriteria
+
+::: openwaam.partscale.mechanics.estimate_distortion
+
+::: openwaam.certify.AcceptanceCriteria
+
+::: openwaam.certify.certify_part
+
+::: openwaam.certify.build_record
+
+::: openwaam.certify.verify_record
+
+::: openwaam.certify.compare_with_log

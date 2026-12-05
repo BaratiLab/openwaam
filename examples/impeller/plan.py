@@ -10,6 +10,11 @@ from openwaam.robot.kinematics import translate
 
 mat = get_material("Ti-6Al-4V")
 proc = Process(current=140, voltage=18, efficiency=0.75, wire_feed_speed=0.06, wire_diameter=0.0012, travel_speed=0.006)
+# the current this wire feed draws (wire-melting relation at a 12 mm extension; its constants are for steel wire
+# and are used here for titanium as an approximation)
+import dataclasses
+proc = dataclasses.replace(proc, current=round(float(proc.equilibrium_current(0.012))))
+print("current for %.1f m/min of wire: %d A" % (proc.wire_feed_speed * 60, proc.current))
 bead = BeadModel.from_process(proc)
 lh, so = bead.layer_height_multibead, bead.step_over
 print("bead w/h %.2f/%.2f mm  step-over %.2f  layer %.3f mm  power %.0f W  heat input %.0f J/mm" % (

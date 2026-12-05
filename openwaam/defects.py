@@ -183,3 +183,170 @@ def history_maps(fields):
         "solidification cooling rate (K/s)": fields["cooling_rate"],
         "highest reheat after first cooling (°C)": np.where(fields["reheat_peak"] > 0, fields["reheat_peak"] - 273.15, np.nan),
     }
+
+
+# ------------------------------------------------------------------ defect map
+@dataclass
+class DefectMapCriteria:
+    """What counts as a possible defect on the map. Screening thresholds, not calibrated."""
+    lack_of_fusion_risk: float = 0.5        # lack-of-fusion risk at or above which a voxel is marked
+    porosity_risk: float = 0.5              # porosity risk at or above which a voxel is marked
+    gas_entrapment: tuple = (800.0, 2500.0)  # K/s just below the solidus: (no risk, full risk). Metal that freezes
+    #                                          this fast gives dissolved or shielding gas little time to leave
+    plate_fusion_deficit: tuple = (0.0, 0.15)  # (T_solidus - peak of the plate surface) / T_solidus under the first layer
+    min_region_voxels: int = 1              # smaller connected regions are dropped
+
+
+@dataclass
+class DefectMap:
+    """Possible lack of fusion and porosity inside a part, voxel by voxel and as connected regions.
+
+    kind      int array on the part's voxels: 0 sound, 1 possible lack of fusion, 2 possible porosity, 3 both; -1 outside
+    lof, porosity   the two risks, 0..1, NaN outside the part
+    regions   list of dicts, largest first: id, type, cause, voxels, volume_mm3, equivalent_diameter_mm,
+              centroid_mm, extent_mm, layers [first, last], max_risk
+    """
+    kind: np.ndarray
+    lof: np.ndarray
+    porosity: np.ndarray
+    regions: list
+    fields: dict
+    criteria: DefectMapCriteria
+    report: DefectReport
+
+    def summary(self):
+        born = self.fields["born"]
+        n = max(int(born.sum()), 1)
+        vox = float(np.prod(self.fields["d"]) * 1e9)
+        out = {}
+        for name, codes in (("lack_of_fusion", (1, 3)), ("porosity", (2, 3))):
+            reg = [r for r in self.regions if r["type"] == name]
+            cnt = int(np.isin(self.kind, codes).sum())
+            out[name] = dict(voxels=cnt, fraction=cnt / n, volume_mm3=cnt * vox, regions=len(reg),
+                             largest_region_mm3=max((r["volume_mm3"] for r in reg), default=0.0))
+        out["part_voxels"] = int(born.sum())
+        out["voxel_mm"] = [float(v * 1e3) for v in self.fields["d"]]
+        out["note"] = ("Screening map from the simulated thermal history. The thresholds are not calibrated against "
+                       "sectioned or scanned builds; hydrogen porosity in aluminium is not a thermal-history effect "
+                       "and is not on the map.")
+        return out
+
+    def regions_csv(self, path):
+        cols = ["id", "type", "cause", "voxels", "volume_mm3", "equivalent_diameter_mm", "x_mm", "y_mm", "z_mm",
+                "first_layer", "last_layer", "max_risk"]
+        lines = [",".join(cols)]
+        for r in self.regions:
+            c = r["centroid_mm"]
+            lines.append(",".join(str(v) for v in [r["id"], r["type"], r["cause"], r["voxels"], f"{r['volume_mm3']:.2f}",
+                                                    f"{r['equivalent_diameter_mm']:.2f}", f"{c[0]:.2f}", f"{c[1]:.2f}", f"{c[2]:.2f}",
+                                                    r["layers"][0], r["layers"][1], f"{r['max_risk']:.2f}"]))
+        with open(path, "w") as fh:
+            fh.write("\n".join(lines) + "\n")
+        return path
+
+    def to_vtk(self, path):
+        from .io_vtk import write_vti_legacy
+        f = self.fields
+        origin = (f["x"][0] - 0.5 * f["d"][0], f["y"][0] - 0.5 * f["d"][1], f["z"][0] - 0.5 * f["d"][2])
+        return write_vti_legacy(path, origin, f["d"], {
+            "defect_kind": self.kind.astype(np.float32), "lack_of_fusion_risk": np.nan_to_num(self.lof).astype(np.float32),
+            "porosity_risk": np.nan_to_num(self.porosity).astype(np.float32), "part": f["born"].astype(np.float32)})
+
+    def plot(self, path=None, title=None):
+        """Three cuts through the worst places (or the middle of a sound part) and the list of the largest regions."""
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        from matplotlib.colors import BoundaryNorm, ListedColormap
+        from matplotlib.patches import Patch
+        f = self.fields
+        x, y, z = f["x"] * 1e3, f["y"] * 1e3, f["z"] * 1e3
+        flagged = self.kind > 0
+        if flagged.any():
+            i0 = int(np.argmax(flagged.sum(axis=(1, 2)))); j0 = int(np.argmax(flagged.sum(axis=(0, 2)))); k0 = int(np.argmax(flagged.sum(axis=(0, 1))))
+        else:
+            i0, j0, k0 = (s // 2 for s in self.kind.shape)
+        cmap = ListedColormap(["#FFFFFF", "#D9DCE1", "#F2681F", "#1F6FF2", "#7A2FB5"])
+        norm = BoundaryNorm([-1.5, -0.5, 0.5, 1.5, 2.5, 3.5], cmap.N)
+        fig, ax = plt.subplots(1, 4, figsize=(15, 4.2), gridspec_kw=dict(width_ratios=[1.25, 1.25, 1, 0.95]), constrained_layout=True)
+        cuts = ((self.kind[:, j0, :].T, x, z, "x (mm)", "z (mm)", f"vertical cut at y = {y[j0]:.0f} mm"),
+                (self.kind[i0, :, :].T, y, z, "y (mm)", "z (mm)", f"vertical cut at x = {x[i0]:.0f} mm"),
+                (self.kind[:, :, k0].T, x, y, "x (mm)", "y (mm)", f"layer cut at z = {z[k0]:.1f} mm"))
+        for a, (img, u, v, lu, lv, t) in zip(ax, cuts):
+            du, dv = (u[1] - u[0]) if len(u) > 1 else 1.0, (v[1] - v[0]) if len(v) > 1 else 1.0
+            a.imshow(img, origin="lower", cmap=cmap, norm=norm, interpolation="nearest", aspect="equal",
+                     extent=(u[0] - du / 2, u[-1] + du / 2, v[0] - dv / 2, v[-1] + dv / 2))
+            a.set_xlabel(lu); a.set_ylabel(lv); a.set_title(t, fontsize=9)
+        s = self.summary()
+        a = ax[3]; a.axis("off")
+        a.legend(handles=[Patch(fc="#D9DCE1", ec="0.5", label="no indication"), Patch(fc="#F2681F", label="possible lack of fusion"),
+                          Patch(fc="#1F6FF2", label="possible porosity"), Patch(fc="#7A2FB5", label="both")],
+                 loc="upper left", fontsize=8, frameon=False)
+        txt = [f"lack of fusion: {100*s['lack_of_fusion']['fraction']:.2f} % of the part, {s['lack_of_fusion']['regions']} regions",
+               f"porosity: {100*s['porosity']['fraction']:.2f} % of the part, {s['porosity']['regions']} regions", "", "largest regions:"]
+        for r in self.regions[:6]:
+            c = r["centroid_mm"]
+            txt.append(f" {r['id']}: {r['type'].replace('_', ' ')}, {r['volume_mm3']:.0f} mm3 at ({c[0]:.0f}, {c[1]:.0f}, {c[2]:.0f})")
+        if not self.regions:
+            txt.append(" none")
+        txt += ["", "screening map, thresholds not calibrated"]
+        a.text(0.0, 0.62, "\n".join(txt), fontsize=7.5, va="top", transform=a.transAxes)
+        fig.suptitle(title or "Possible lack of fusion and porosity", fontsize=11)
+        if path is not None:
+            fig.savefig(path, dpi=160)
+        plt.close(fig)
+        return path
+
+
+def defect_map(fields: dict, criteria: DefectCriteria | None = None, map_criteria: DefectMapCriteria | None = None) -> DefectMap:
+    """Map of possible lack of fusion and porosity from ``ThermalModel.fields()``.
+
+    Lack of fusion: metal inside the part that a later bead was laid on or beside without taking it
+    back to its solidus (the lack_of_fusion indicator of ``assess``), and first-layer metal on plate
+    that never reached its solidus. Porosity: metal that came close to boiling (vaporisation), or
+    that froze so fast that gas had little time to leave (gas entrapment). Marked voxels are joined
+    into regions with a position and a size. This is a screening map: the thresholds are starting
+    points and have not been calibrated against sectioned or scanned builds.
+    """
+    from scipy import ndimage
+    mc = map_criteria or DefectMapCriteria()
+    rep = assess(fields, criteria)
+    born = fields["born"]
+    Ts = float(fields["T_solidus"])
+    lof_bead = np.nan_to_num(rep.risk["lack_of_fusion"])
+    lof_plate = np.zeros(born.shape)
+    if "plate_reheat_peak" in fields:
+        deficit = (Ts - np.asarray(fields["plate_reheat_peak"], dtype=float)) / Ts
+        lof_plate[:, :, 0] = np.where(born[:, :, 0], _ramp(deficit, *mc.plate_fusion_deficit), 0.0)
+    vap = np.nan_to_num(rep.risk["vaporisation"])
+    rate = fields["cooling_rate"]
+    gas = np.where(np.isnan(rate), 0.0, _ramp(rate, *mc.gas_entrapment))
+    lof = np.maximum(lof_bead, lof_plate)
+    por = np.maximum(vap, gas)
+    is_lof = born & (lof >= mc.lack_of_fusion_risk)
+    is_por = born & (por >= mc.porosity_risk)
+    kind = np.where(born, is_lof.astype(int) + 2 * is_por.astype(int), -1)
+    x, y, z, d = fields["x"], fields["y"], fields["z"], fields["d"]
+    vox = float(np.prod(d) * 1e9)
+    regions = []
+    for name, mask, risk, causes in (("lack_of_fusion", is_lof, lof, (("not fused to the plate", lof_plate), ("not remelted by the next bead", lof_bead))),
+                                     ("porosity", is_por, por, (("vaporisation", vap), ("gas entrapment", gas)))):
+        lab, n = ndimage.label(mask, structure=np.ones((3, 3, 3)))
+        for q in range(1, n + 1):
+            m = lab == q
+            cnt = int(m.sum())
+            if cnt < mc.min_region_voxels:
+                kind[m & (kind > 0)] -= 1 if name == "lack_of_fusion" else 2
+                continue
+            I, J, K = np.nonzero(m)
+            cause = max(causes, key=lambda c: float(c[1][m].sum()))[0]
+            vol = cnt * vox
+            regions.append(dict(type=name, cause=cause, voxels=cnt, volume_mm3=vol,
+                                equivalent_diameter_mm=float((6 * vol / np.pi) ** (1 / 3)),
+                                centroid_mm=[float(x[I].mean() * 1e3), float(y[J].mean() * 1e3), float(z[K].mean() * 1e3)],
+                                extent_mm=[float((np.ptp(I) + 1) * d[0] * 1e3), float((np.ptp(J) + 1) * d[1] * 1e3), float((np.ptp(K) + 1) * d[2] * 1e3)],
+                                layers=[int(fields["layer"][m].min()), int(fields["layer"][m].max())], max_risk=float(risk[m].max())))
+    regions.sort(key=lambda r: -r["voxels"])
+    for n, r in enumerate(regions, 1):
+        r["id"] = n
+    return DefectMap(kind, np.where(born, lof, np.nan), np.where(born, por, np.nan), regions, fields, mc, rep)

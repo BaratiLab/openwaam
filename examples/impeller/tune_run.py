@@ -8,6 +8,8 @@ from openwaam.tune import coordinate_search
 name, vox, tag = sys.argv[1], float(sys.argv[2]), sys.argv[3]
 space = json.loads(sys.argv[4])
 proc = Process(current=140, voltage=18, efficiency=0.75, wire_feed_speed=0.06, wire_diameter=0.0012, travel_speed=0.006)
+import dataclasses
+proc = dataclasses.replace(proc, current=round(float(proc.equilibrium_current(0.012))))   # the current this wire feed draws: 157 A
 crit = criteria_for(name)
 def evaluate(s):
     fp = {k: v for k, v in (("hub", s["hub_power"]), ("blade", s["blade_power"])) if v != 1.0}

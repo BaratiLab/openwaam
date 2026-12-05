@@ -1,4 +1,5 @@
-"""Animation of the impeller build: model, robot cell, growing part coloured by temperature.
+"""Animation of the impeller build: model, robot cell, growing part coloured by temperature,
+then the map of possible defects and the distortion estimate.
 
 usage: python render.py thermal.npz [test | scene-name ...]
 """
@@ -12,9 +13,11 @@ from openwaam.robot import get_arm
 from openwaam.robot.bullet import BulletCell
 
 W, H, FPS = 1280, 720, 30
-D = np.load(sys.argv[1] if len(sys.argv) > 1 else "thermal.npz")
-P = pickle.load(open("plan.pkl", "rb"))
+D = np.load(sys.argv[1] if len(sys.argv) > 1 else "ti64/thermal.npz")
+os.chdir(os.path.dirname(os.path.abspath(sys.argv[1])) if len(sys.argv) > 1 else "ti64")   # the run's folder; plan and STL sit one level up
+P = pickle.load(open("../plan.pkl", "rb"))
 SUM = json.load(open("thermal_summary.json"))
+AFT = json.load(open("after.json")); AF = np.load("after.npz")
 traj, imp, FRAME, lh = P["traj"], P["imp"], P["frame"], P["lh"]
 TS, TA, TQ = D["t"], D["t_act"], D["T"]
 d, origin, box = D["d"], D["origin"], D["box"]
@@ -81,11 +84,13 @@ def field(t):
 
 DIRS = [((0, 0, 1), 1.00), ((1, 0, 0), 0.80), ((-1, 0, 0), 0.80), ((0, 1, 0), 0.66), ((0, -1, 0), 0.66)]
 
-def voxel_layer(t, view, proj, values=None, lut=LUT, vmin=300.0, vmax=1900.0):
+def voxel_layer(t, view, proj, values=None, lut=LUT, vmin=300.0, vmax=1900.0, mask=None, disp=None):
     """Paint the exposed voxel faces. Returns (rgb image, depth image in the renderer's buffer units)."""
     T, act = field(t)
     if values is not None:
         T = values
+    if mask is not None:
+        act = act & mask
     V = np.array(view).reshape(4, 4).T; Pm = np.array(proj).reshape(4, 4).T
     M = Pm @ V
     cam = np.linalg.inv(V)[:3, 3] - FRAME[:3, 3]
@@ -104,6 +109,8 @@ def voxel_layer(t, view, proj, values=None, lut=LUT, vmin=300.0, vmax=1900.0):
         I, J, K, c = I[vis], J[vis], K[vis], c[vis]
         if not len(I):
             continue
+        if disp is not None:
+            c = c + disp[I, J, K]
         if nz:
             off = np.array([[-hx, -hy, 0], [hx, -hy, 0], [hx, hy, 0], [-hx, hy, 0]])
         elif nx:
@@ -176,6 +183,18 @@ def compose(t, cam, tip=None, arc=False, q=None, **kw):
     return rgb
 
 # ------------------------------------------------------------------- overlays
+def scalebar(dr, lut, ticks, title, x=W - 62, y0=64, y1=372):
+    """ticks: [(fraction 0..1, label)]"""
+    dr.rectangle([x - 78, y0 - 38, x + 30, y1 + 16], fill=(10, 14, 20, 190))
+    for yy in range(y0, y1):
+        dr.line([x, yy, x + 16, yy], fill=tuple(int(v) for v in lut[int(255 * (y1 - yy) / (y1 - y0))]))
+    dr.rectangle([x, y0, x + 16, y1], outline=(200, 208, 216))
+    for fr, s_ in ticks:
+        yy = y1 - fr * (y1 - y0)
+        dr.line([x - 5, yy, x, yy], fill=(200, 208, 216))
+        dr.text((x - 10 - dr.textlength(s_, font=font(13)), yy - 8), s_, font=font(13), fill=(214, 220, 226))
+    dr.text((x + 16 - dr.textlength(title, font=font(13)), y0 - 24), title, font=font(13), fill=(214, 220, 226))
+
 def colourbar(dr, x=W - 62, y0=64, y1=372, title="temperature"):
     dr.rectangle([x - 78, y0 - 38, x + 30, y1 + 16], fill=(10, 14, 20, 190))
     for yy in range(y0, y1):
@@ -293,10 +312,11 @@ def frame_build(f, n=N_BUILD):
     tip = traj.position(tt)
     img = compose(t, build_cam(f, n), tip, on)
     k = int(traj.layer_at(tt))
+    pr = P["proc"]
     state = "waiting for the start point to cool to 200 °C" if hold else ("arc on" if on else "moving, arc off")
     T, act = field(t)
     im, dr = caption(img, "Wire arc deposition of the impeller, layer by layer",
-                     "ABB IRB 2600 following the planned path. Colours: temperature from the part-scale thermal model.",
+                     f"ABB IRB 2600, {pr.current:.0f} A, {pr.voltage:.0f} V, {pr.wire_feed_speed * 60:.1f} m/min of wire, {pr.travel_speed * 1e3:.0f} mm/s. Colours: temperature from the part-scale thermal model.",
                      f"playback {BS[f]:.0f}x")
     dr.rectangle([24, 22, 440, 132], fill=(10, 14, 20, 190))
     dr.text((38, 30), f"build time  {hms(t)}", font=font(20, True), fill=(255, 255, 255))
@@ -337,10 +357,83 @@ def frame_cool(f, n=N_COOL):
     colourbar(dr); probe_inset(im, t)
     return np.asarray(im)
 
+# ---- after the build: where defects are possible, and how the part distorts
+KIND = AF["kind"]
+KCOL = {0: (150, 158, 170), 1: (242, 104, 31), 2: (40, 120, 240), 3: (150, 60, 200)}
+LUTK = np.array([KCOL[int(round(q / 85))] for q in range(256)], float)
+ALL = TA < 1e29
+XX, YY = np.meshgrid(XC, YC, indexing="ij")
+END_CAM = build_cam(N_BUILD - 1, N_BUILD)
+Q_PARK = arm.q_home + np.array([1.9, 0, 0, 0, 0, 0])      # arm swung clear of the part
+N_DEF = 165
+def frame_defects(f, n=N_DEF):
+    s = f / (n - 1)
+    cut = smooth((s - 0.12) / 0.45)                       # a vertical cut opens the part to its axis
+    yaw = END_CAM[2] + 40 + 75 * s
+    a = np.radians(yaw)                                    # remove the half facing the camera, as far as the cut has gone
+    side = XX * np.sin(a) - YY * np.cos(a)                 # > 0 towards the camera
+    lim = 0.11 - 0.11 * cut
+    mask = np.broadcast_to((side < lim)[:, :, None], KIND.shape)
+    cam = (END_CAM[0], END_CAM[1] - 0.10, yaw, END_CAM[3] + 8 * cut, END_CAM[4])
+    img = compose(T_END, cam, None, False, q=Q_PARK, values=np.where(KIND < 0, 0, KIND).astype(float), lut=LUTK, vmin=0.0, vmax=3.0, mask=mask)
+    im, dr = caption(img, "Where lack of fusion and porosity are possible",
+                     "Screening map from the thermal history, cut open to the axis. Not calibrated: most porosity marks come from the model's overheated pool.")
+    dr.rectangle([24, 22, 330, 150], fill=(10, 14, 20, 190))
+    for i, (k, name) in enumerate(((0, "no indication"), (1, "possible lack of fusion"), (2, "possible porosity"), (3, "both"))):
+        dr.rectangle([38, 34 + 28 * i, 58, 52 + 28 * i], fill=KCOL[k])
+        dr.text((70, 33 + 28 * i), name, font=font(16), fill=(230, 234, 238))
+    return np.asarray(im)
+
+from scipy.interpolate import RegularGridInterpolator
+def _disp():
+    u, o, dd = AF["u"].copy(), AF["u_origin"], AF["u_d"]
+    from scipy import ndimage
+    ea = AF["u_active"]; nm = np.zeros(np.array(ea.shape) + 1, bool)          # nodes that belong to an active element
+    for a in (0, 1):
+        for b in (0, 1):
+            for c in (0, 1):
+                nm[a:a + ea.shape[0], b:b + ea.shape[1], c:c + ea.shape[2]] |= ea
+    idx = ndimage.distance_transform_edt(~nm, return_distances=False, return_indices=True)
+    u = u[idx[0], idx[1], idx[2]]                                            # empty nodes take their nearest neighbour's value
+    ax = [o[i] + np.arange(u.shape[i]) * dd[i] for i in range(3)]
+    zc = ZC if o[2] >= -1e-9 else ZC                       # part voxels sit on the plate top, z = 0
+    g = np.stack(np.meshgrid(XC, YC, zc, indexing="ij"), -1)
+    return np.stack([RegularGridInterpolator(ax, u[..., c], bounds_error=False, fill_value=None)(g) for c in range(3)], -1)
+UV = _disp()
+def _tidy(UV):
+    """Single coarse elements in the thin blades give stray values: replace them by the local average."""
+    from scipy import ndimage
+    mag = np.linalg.norm(UV, axis=-1); med = np.median(mag[ALL])
+    ok = ALL & (mag > 0.2 * med) & (mag < np.percentile(mag[ALL], 99.0))
+    w = ndimage.gaussian_filter(ok.astype(float), 2.0)
+    sm = np.stack([ndimage.gaussian_filter(np.where(ok, UV[..., c], 0.0), 2.0) for c in range(3)], -1) / np.maximum(w, 1e-6)[..., None]
+    UV = np.where(ok[..., None], UV, sm)
+    for _ in range(2):                                                       # then anything far from its neighbourhood
+        w = ndimage.gaussian_filter(ALL.astype(float), 2.0)
+        sm = np.stack([ndimage.gaussian_filter(np.where(ALL, UV[..., c], 0.0), 2.0) for c in range(3)], -1) / np.maximum(w, 1e-6)[..., None]
+        far = np.linalg.norm(UV - sm, axis=-1) > 0.25 * med
+        UV = np.where(far[..., None], sm, UV)
+    return UV
+UV = _tidy(UV); UMAG = np.linalg.norm(UV, axis=-1) * 1e3; UMAX = float(UMAG[ALL].max())
+MAG = 0.012 / max(UMAX * 1e-3, 1e-9)
+_v = matplotlib.colormaps["viridis"](np.linspace(0, 1, 256))[:, :3] * 255
+LUTU = _v
+N_DIS = 150
+def frame_distortion(f, n=N_DIS):
+    s = f / (n - 1)
+    g = smooth((s - 0.1) / 0.5)
+    cam = (END_CAM[0], END_CAM[1] - 0.10, END_CAM[2] + 115 + 50 * s, END_CAM[3] + 8 - 6 * s, END_CAM[4])
+    img = compose(T_END, cam, None, False, q=Q_PARK, values=UMAG, lut=LUTU, vmin=0.0, vmax=UMAX, disp=UV * MAG * g)
+    d_ = AFT["distortion"]
+    im, dr = caption(img, "Distortion after the clamps are released",
+                     f"Inherent-strain estimate: about {UMAX:.0f} mm at most, drawn {max(MAG * g, 1):.1f} times larger. Order of magnitude only; the strain settings were calibrated on steel.")
+    scalebar(dr, LUTU, [(fr, f"{fr * UMAX:.2f} mm") for fr in (0, 0.25, 0.5, 0.75, 1.0)], "displacement")
+    return np.asarray(im)
+
 # model turntable (separate renderer client so the cell stays untouched)
 import pybullet as pb
 mc = pb.connect(pb.DIRECT)
-pb.createMultiBody(0, -1, pb.createVisualShape(pb.GEOM_MESH, fileName="impeller.stl", rgbaColor=[0.78, 0.8, 0.84, 1],
+pb.createMultiBody(0, -1, pb.createVisualShape(pb.GEOM_MESH, fileName="../impeller.stl", rgbaColor=[0.78, 0.8, 0.84, 1],
                                                specularColor=[0.5, 0.5, 0.5], physicsClientId=mc), physicsClientId=mc)
 def frame_model(f, n):
     s = f / (n - 1)
@@ -391,7 +484,8 @@ def make_summary():
     fig.text(0.06, 0.915, "Impeller build: what the simulation says", color="white", fontsize=20, weight="bold")
     lines = [("build time", hms(BUILD_END)), ("arc-on time", hms(traj.arc_time())), ("waiting between layers", hms(acc)),
              ("bead length", f"{SUM_TP['weld_length']:.1f} m"), ("wire deposited", f"{WIRE_KG:.2f} kg"),
-             ("arc energy", f"{SUM['energy_in'] / 3.6e6:.1f} kWh"), ("mean melt pool", f"{SUM['mean_pool_length'] * 1e3:.0f} × {SUM['mean_pool_width'] * 1e3:.0f} mm")]
+             ("arc energy", f"{SUM['energy_in'] / 3.6e6:.1f} kWh"), ("mean melt pool", f"{SUM['mean_pool_length'] * 1e3:.0f} × {SUM['mean_pool_width'] * 1e3:.0f} mm"),
+             ("distortion, rough", f"{UMAX:.1f} mm"), ("defect map", "screening only")]
     for n, (a, b) in enumerate(lines):
         fig.text(0.70, 0.84 - 0.038 * n, a, color="#aab6c2", fontsize=11.5)
         fig.text(0.97, 0.84 - 0.038 * n, b, color="white", fontsize=11.5, ha="right", weight="bold")
@@ -406,11 +500,11 @@ def frame_summary(f, n):
     if _summary is None:
         _summary = make_summary()
     a = smooth(f / 20)
-    last = frame_cool(N_COOL - 1) if a < 1 else _summary
+    last = frame_distortion(N_DIS - 1) if a < 1 else _summary
     return (last * (1 - a) + _summary * a).astype(np.uint8)
 
 SCENES = {"s0": (frame_model, 135), "s1": (frame_approach, 90), "s2": (frame_build, N_BUILD), "s3": (frame_cool, N_COOL),
-          "s4": (frame_summary, 180)}
+          "s4": (frame_defects, N_DEF), "s5": (frame_distortion, N_DIS), "s6": (frame_summary, 180)}
 
 def encode(name, fn, n, lo=0, hi=None):
     hi = n if hi is None else hi
@@ -428,7 +522,7 @@ def encode(name, fn, n, lo=0, hi=None):
 if __name__ == "__main__":
     args = sys.argv[2:]
     if args and args[0] == "test":
-        for name, f in (("s0", 60), ("s1", 70), ("s2", 30), ("s2", 150), ("s2", 330), ("s2", 520), ("s2", 689), ("s3", 100), ("s4", 100)):
+        for name, f in (("s0", 60), ("s1", 70), ("s2", 30), ("s2", 150), ("s2", 330), ("s2", 520), ("s2", 689), ("s3", 100), ("s4", 30), ("s4", 110), ("s4", 160), ("s5", 20), ("s5", 140), ("s6", 100)):
             fn, n = SCENES[name]
             Image.fromarray(fn(f, n)).save(f"k_{name}_{f}.png"); print(name, f, flush=True)
     elif args and args[0] == "part":            # render.py file part s2 lo hi

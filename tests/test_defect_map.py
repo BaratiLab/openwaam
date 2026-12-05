@@ -1,0 +1,74 @@
+"""The defect map: where lack of fusion and porosity are possible, as regions with a place and a size."""
+import numpy as np
+import pytest
+
+from openwaam.defects import DefectMapCriteria, defect_map
+
+
+def _fields(n=(12, 12, 8), d=2e-3):
+    """A solid block laid layer by layer, sound everywhere."""
+    born = np.ones(n, bool)
+    k = np.arange(n[2])[None, None, :] * np.ones(n)
+    return dict(born=born, layer=k.astype(int), t_act=k * 100.0 + np.arange(n[0])[:, None, None] * 1.0,
+                peak_temperature=np.full(n, 2000.0), time_liquid=np.full(n, 3.0), time_above_critical=np.zeros(n),
+                reheat_peak=np.full(n, 1900.0), solidification_time=np.full(n, 1.0), cooling_rate=np.full(n, 150.0),
+                landing_temperature=np.full(n, 500.0), plate_reheat_peak=np.full(n[:2], 1900.0),
+                x=(np.arange(n[0]) + 0.5) * d, y=(np.arange(n[1]) + 0.5) * d, z=(np.arange(n[2]) + 0.5) * d,
+                d=np.array([d, d, d]), T_critical=1373.0, T_solidus=1750.0, T_liquidus=1800.0, T_boil=3100.0)
+
+
+def test_a_sound_block_has_no_regions():
+    m = defect_map(_fields())
+    assert m.regions == [] and m.kind.max() == 0
+    assert m.summary()["lack_of_fusion"]["fraction"] == 0.0 and m.summary()["porosity"]["fraction"] == 0.0
+
+
+def test_unmelted_metal_inside_the_part_becomes_a_lack_of_fusion_region():
+    f = _fields()
+    f["reheat_peak"][4:7, 5:7, 2] = 1200.0                    # covered by the next layer but never remelted
+    m = defect_map(f)
+    lof = [r for r in m.regions if r["type"] == "lack_of_fusion"]
+    assert len(lof) == 1 and lof[0]["voxels"] == 6
+    assert lof[0]["volume_mm3"] == pytest.approx(6 * 8.0)
+    assert lof[0]["centroid_mm"] == pytest.approx([11.0, 12.0, 5.0])
+    assert lof[0]["layers"] == [2, 2]
+    assert np.all(m.kind[4:7, 5:7, 2] == 1) and (m.kind == 1).sum() == 6
+
+
+def test_metal_that_froze_too_fast_or_boiled_becomes_a_porosity_region():
+    f = _fields()
+    f["cooling_rate"][8:10, 2:4, 5] = 5000.0                  # froze before gas could leave
+    f["peak_temperature"][1, 9, 6] = 3100.0                   # reached boiling
+    m = defect_map(f)
+    por = sorted((r for r in m.regions if r["type"] == "porosity"), key=lambda r: -r["voxels"])
+    assert [r["voxels"] for r in por] == [4, 1]
+    assert por[0]["cause"] == "gas entrapment" and por[1]["cause"] == "vaporisation"
+    assert (m.kind == 2).sum() == 5
+
+
+def test_poor_fusion_to_the_plate_is_reported_in_the_first_layer():
+    f = _fields()
+    f["plate_reheat_peak"][2:5, 2:4] = 900.0                  # the plate under the first layer never melted
+    m = defect_map(f)
+    lof = [r for r in m.regions if r["type"] == "lack_of_fusion"]
+    assert len(lof) == 1 and lof[0]["layers"] == [0, 0] and lof[0]["voxels"] == 6 and lof[0]["cause"] == "not fused to the plate"
+
+
+def test_regions_are_sorted_by_size_and_small_ones_can_be_dropped():
+    f = _fields()
+    f["reheat_peak"][4:7, 5:7, 2] = 1200.0
+    f["reheat_peak"][9, 9, 4] = 1200.0
+    assert [r["voxels"] for r in defect_map(f).regions] == [6, 1]
+    assert [r["voxels"] for r in defect_map(f, map_criteria=DefectMapCriteria(min_region_voxels=2)).regions] == [6]
+
+
+def test_map_writes_a_picture_a_table_and_a_volume_file(tmp_path):
+    f = _fields()
+    f["reheat_peak"][4:7, 5:7, 2] = 1200.0
+    f["cooling_rate"][8:10, 2:4, 5] = 5000.0
+    m = defect_map(f)
+    m.plot(tmp_path / "map.png"); m.regions_csv(tmp_path / "regions.csv"); m.to_vtk(tmp_path / "map.vtk")
+    assert (tmp_path / "map.png").stat().st_size > 5000
+    rows = (tmp_path / "regions.csv").read_text().strip().splitlines()
+    assert rows[0].startswith("id,type,cause") and len(rows) == 3
+    assert "defect_kind" in (tmp_path / "map.vtk").read_text(errors="ignore")[:4000]

@@ -65,18 +65,24 @@ fraction.
 
 | | IN718 start | IN718 tuned | Ti-6Al-4V start | Ti-6Al-4V tuned |
 |---|---|---|---|---|
-| hub / blade power | 1.0 / 1.0 | 1.0 / 0.7 | 1.0 / 1.0 | 0.8 / 0.7 |
-| lack of fusion | 4.1 % | 4.8 % | 0.9 % | 10.2 % |
-| vaporisation | 5.2 % | 3.4 % | 26.5 % | 5.5 % |
-| slow cooling | 6.4 % | 2.1 % | 0.1 % | 0.0 % |
-| score (3 mm grid) | 0.158 | 0.102 | 0.276 | 0.157 |
-| build time | 4.51 h | 4.34 h | 4.37 h | 4.06 h |
-| arc energy | 6.0 kWh | 5.7 kWh | 6.0 kWh | 4.7 kWh |
+| hub / blade power | 1.0 / 1.0 | 0.9 / 0.7 | 1.0 / 1.0 | 0.8 / 0.7 |
+| lack of fusion | 1.0 % | 4.1 % | 0.7 % | 3.0 % |
+| vaporisation | 14.7 % | 3.9 % | 42.0 % | 12.9 % |
+| slow cooling | 9.5 % | 2.8 % | 0.2 % | 0.1 % |
+| score (3 mm grid) | 0.253 | 0.108 | 0.433 | 0.159 |
+| build time | 4.71 h | 4.40 h | 4.52 h | 4.19 h |
+| arc energy | 6.8 kWh | 5.8 kWh | 6.8 kWh | 5.3 kWh |
+
+The starting current is 157 A, the one the wire-melting relation gives for the wire feed
+(its constants are for steel wire and are used here as an approximation).
 
 What the search found:
 
-- The blades want about 30 % less arc power than the hub in both alloys. They
-  are one bead thick and cannot conduct the heat away.
+- In both alloys the search takes the blade power to 0.7, the lowest value offered. The
+  blades are one bead thick and cannot conduct the heat away.
+- It lowers the hub power too (0.9 for IN718, 0.8 for Ti-6Al-4V): the current set by the wire
+  feed is more than either part of the wheel wants. Lowering power while keeping the wire feed
+  is a change of the thermal model's input only; on a real power source the two are tied.
 - On the IN718 hub, less power raises lack of fusion and more power raises
   vaporisation, and both are flagged at once. Power alone does not fix that:
   the heat is too concentrated at the bead centre. A weave or a tighter
@@ -84,26 +90,26 @@ What the search found:
 - For Ti-6Al-4V the tuned setting trades overheating for lack of fusion. Hub
   power between 0.8 and 1.0 was not tried and is the obvious next point.
 - Interpass temperature barely moved the score. Raising the limit from 200 to
-  300 C saved 0.65 h on IN718; lowering it to 100 C cost two hours for nothing.
+  300 C saved 0.7 h on IN718; lowering it to 100 C cost two hours for nothing.
 
 ## Inconel 718 against Ti-6Al-4V
 
-Same wheel, same toolpath, same arc settings (140 A, 18 V, 6 mm/s).
+Same wheel, same toolpath, same arc settings (157 A, 18 V, 6 mm/s).
 
 ![compare](images/compare_sections.png)
 
 | median over the part | IN718 | Ti-6Al-4V |
 |---|---|---|
-| peak temperature | 2140 C (1.5 x liquidus) | 2800 C (1.6 x liquidus) |
-| time above the liquidus | 2.8 s | 3.7 s |
-| cooling rate below the solidus | 305 K/s | 459 K/s |
-| time above the critical temperature | 1.7 s (above 1160 C) | 8.1 s (above 995 C) |
+| peak temperature | 2290 C (1.6 x liquidus) | 2940 C (1.7 x liquidus) |
+| time above the liquidus | 3.6 s | 4.5 s |
+| cooling rate below the solidus | 244 K/s | 376 K/s |
+| time above the critical temperature | 1.5 s (above 1160 C) | 9.5 s (above 995 C) |
 | part mass | 5.9 kg | 3.0 kg |
 
 Titanium runs much hotter on the same settings. It takes about a quarter less
 energy to melt a given volume and conducts heat away more slowly, so settings
-carried over from IN718 overheat it: 27 % of the part is flagged for
-vaporisation against 5 %. Ti-6Al-4V also spends about five times longer above
+carried over from IN718 overheat it: 42 % of the part is flagged for
+vaporisation against 15 %. Ti-6Al-4V also spends about six times longer above
 its beta transus than IN718 spends in its liquation range, which is what
 coarsens the prior-beta grains. IN718 is the one that suffers from slow cooling
 in the blades, where Laves phase coarsens.

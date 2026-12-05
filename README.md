@@ -161,6 +161,19 @@ sim.to_vtk("bead.vtk")
 See `examples/python_api.py` for the robot and thermal side, and
 `openwaam.cosim.run_cosimulation` for PyBullet plus thermal in one call.
 
+### Defect map and build record
+
+```bash
+openwaam certify part.stl --material ER70S-6 --distortion block --part-id P-001
+openwaam verify out/certify_part/record.json --log build_log.csv
+```
+
+`certify` plans and simulates the part, maps where lack of fusion and porosity are possible,
+estimates distortion, checks the result against limits you state, and writes a sealed
+`record.json` with a one-page `report.html`. It is a simulation-based record, not a certificate
+of conformity; the defect thresholds are uncalibrated. See the documentation page
+"Defect map, distortion and the build record".
+
 ## Layout
 
     openwaam/

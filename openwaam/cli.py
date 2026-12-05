@@ -36,8 +36,9 @@ STAGES = {
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="openwaam", description=__doc__)
-    ap.add_argument("command", choices=sorted(STAGES) + ["cosim", "from-image", "materials", "cases", "robots"],
-                    help="from-image = photo of an impeller to model, robot program, thermal maps and defect indicators; cosim = robot (PyBullet) and melt-pool solver coupled both ways; "
+    ap.add_argument("command", choices=sorted(STAGES) + ["cosim", "from-image", "materials", "cases", "robots", "certify", "verify"],
+                    help="certify = plan and simulate a part (STL), map possible defects, check acceptance limits and write a sealed build record; "
+                         "verify = recompute the seal and file hashes of a build record; from-image = photo of an impeller to model, robot program, thermal maps and defect indicators; cosim = robot (PyBullet) and melt-pool solver coupled both ways; "
                          "run = every stage enabled in the case file; plan = toolpath + robot only; "
                          "thermal / distortion = part-scale models; meltpool = single-bead CFD")
     ap.add_argument("case", nargs="?", help="case file (YAML) or the name of a built-in case; "
@@ -58,7 +59,38 @@ def main(argv=None):
     ap.add_argument("--index", type=int, default=0, help="from-image: which part, if the photo shows several")
     ap.add_argument("--voxel", type=float, default=4e-3, help="from-image: thermal voxel size, m")
     ap.add_argument("--interpass", type=float, default=473.15, help="from-image: interpass temperature limit, K")
+    ap.add_argument("--criteria", help="certify: YAML file of acceptance limits (see openwaam.certify.AcceptanceCriteria)")
+    ap.add_argument("--distortion", default="isotropic", choices=["wall", "block", "isotropic", "none"],
+                    help="certify: distortion setting; wall = single-bead walls, block = solid multi-bead sections")
+    ap.add_argument("--part-id", help="certify: identifier written into the record")
+    ap.add_argument("--operator", help="certify: who the record is for")
+    ap.add_argument("--log", help="verify: CSV log of the real build to compare with the record (one row per layer)")
     a = ap.parse_args(argv)
+    if a.command == "certify":
+        from .certify import AcceptanceCriteria, certify_part
+        from .solids import VoxelSolid
+        if not a.case:
+            ap.error("certify needs a part: an STL file")
+        solid = VoxelSolid.from_stl(a.case)
+        rec = certify_part(solid, material=a.material,
+                           outdir=a.out or f"out/certify_{Path(a.case).stem}", voxel=a.voxel, interpass_temperature=a.interpass,
+                           criteria=AcceptanceCriteria.from_file(a.criteria) if a.criteria else None,
+                           distortion=None if a.distortion == "none" else a.distortion, part_id=a.part_id, operator=a.operator,
+                           verbose=not a.quiet)
+        print(f"{rec['verdict']}  ->  {a.out or f'out/certify_{Path(a.case).stem}'}/report.html")
+        return 0 if not rec["failed_checks"] else 2
+    if a.command == "verify":
+        from .certify import compare_with_log, verify_record
+        if not a.case:
+            ap.error("verify needs a record.json")
+        v = verify_record(a.case)
+        print("record intact" if v["ok"] else "record NOT intact:")
+        for p in v["problems"]:
+            print("  " + p)
+        if a.log:
+            rec = compare_with_log(a.case, a.log)
+            print(f"as built: {rec['as_built']['verdict']} ({len(rec['as_built']['deviations'])} deviations); written to record_as_built.json")
+        return 0 if v["ok"] else 2
     if a.command == "materials":
         from .materials import MATERIALS
         for k, m in MATERIALS.items():

@@ -275,6 +275,7 @@ class ThermalModel:
         self.t_act = np.full(shp, NEVER)
         self.t_act[:, :, : self.nsub] = -NEVER
         self.layer_of = np.full(shp, -1, dtype=np.int32)
+        self._dir = np.zeros(shp + (2,), dtype=np.float32)      # in-plane direction of the bead that laid each voxel
         if cfg.deposit:
             self._activation_schedule()
         if cfg.pool_conductivity_factor != 1.0:
@@ -355,6 +356,8 @@ class ThermalModel:
             new = tt[:, :, None] < blk
             blk[new] = np.broadcast_to(tt[:, :, None], blk.shape)[new]
             self.layer_of[i0:i1, j0:j1, k0:k1][new] = tr.layer[n]
+            if L2 > 0:
+                self._dir[i0:i1, j0:j1, k0:k1][new] = ab / np.sqrt(L2)
 
     # ------------------------------------------------------------- running
     def _torch_state(self, t):
@@ -523,6 +526,24 @@ class ThermalModel:
                     x=self.centres(0), y=self.centres(1), z=self.centres(2)[ns:], d=self.d.copy(),
                     T_critical=self.T_critical, T_solidus=self.mat.T_solidus, T_liquidus=self.mat.T_liquidus,
                     T_boil=self.mat.T_boil)
+
+    def bead_direction(self):
+        """Unit vector (nx, ny, nz, 3) along the bead that laid each voxel; zero in the plate
+        and where nothing was deposited. In the plate under the part it is the direction of the
+        first bead above, which is what the distortion model needs for the plate's plastic strain."""
+        d = np.zeros(self.t_act.shape + (3,))
+        d[..., :2] = self._dir
+        ns = self.nsub
+        first = d[:, :, ns, :]                                  # first deposited layer
+        # carry it down into the plate, and sideways to plate voxels beside the part
+        col = first.copy()
+        if col.any():
+            from scipy import ndimage
+            has = np.abs(col).sum(axis=-1) > 0
+            idx = ndimage.distance_transform_edt(~has, return_distances=False, return_indices=True)
+            col = col[idx[0], idx[1]]
+        d[:, :, :ns, :] = col[:, :, None, :]
+        return d
 
     def to_vtk(self, path):
         from ..io_vtk import write_vti_legacy

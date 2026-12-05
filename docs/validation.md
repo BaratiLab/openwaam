@@ -425,3 +425,12 @@ real path are not covered by a text check.
 - Distortion is linear elastic. There is no plasticity, creep or
   phase-transformation strain beyond what the inherent strain stands in for,
   so clamped-state stresses can exceed yield (they do in the wall example).
+
+## Defect map: grid dependence
+
+The defect map (see [the build record page](certification.md)) has no measurement behind it. One
+numerical check was made: the share of a 40 x 40 x 12 mm steel block that is marked, at three grids.
+Possible porosity falls from 16 % at 3 mm voxels to 2.7 % at 2 mm and 0.6 % at 1.5 mm, so it is not
+converged. Possible lack of fusion stays between 24 and 31 %, which is more than sound practice
+produces. The map shows where the thermal history is least favourable; the marked share is not a
+defect fraction. The acceptance limits on it are therefore off by default.
