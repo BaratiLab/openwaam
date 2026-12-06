@@ -31,7 +31,8 @@ dependencies = [
 bullet = ["pybullet>=3.2"]
 vision = ["scikit-image>=0.20"]
 reconstruct = ["scikit-image>=0.20", "trimesh", "gradio_client"]
-dev = ["pytest", "build", "scikit-image>=0.20", "trimesh"]
+ml = ["scikit-learn>=1.3", "pandas>=2"]
+dev = ["pytest", "build", "scikit-image>=0.20", "trimesh", "scikit-learn>=1.3", "pandas>=2"]
 all = ["pybullet>=3.2", "scikit-image>=0.20", "pytest", "build"]
 
 [project.scripts]
@@ -41,7 +42,7 @@ openwaam = "openwaam.cli:main"
 include = ["openwaam*"]
 
 [tool.setuptools.package-data]
-openwaam = ["cases/*.yaml", "robot/data/*/*", "robot/data/*/meshes/*/*"]
+openwaam = ["cases/*.yaml", "robot/data/*/*", "robot/data/*/meshes/*/*", "ml/data/*.csv"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

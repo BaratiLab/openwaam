@@ -180,6 +180,18 @@ of conformity; the defect thresholds are uncalibrated. See the documentation pag
 and the thermal history, and `cheapest_within` closes a search over settings on cost. The rates are
 assumptions to replace with your own. See the documentation page "Cost of a build".
 
+### Machine learning (experimental, separate)
+
+`openwaam.ml` is not part of the simulation and is not loaded by it. It holds 517 published single-bead measurements
+and a model of bead width and height that can be calibrated to a cell with five of its own beads
+(about 20 % width error on an unseen cell, about 9 % after calibration). See `docs/ml.md`.
+
+    pip install "openwaam[ml]"
+
+    from openwaam.ml import BeadModel, load_beads
+    model = BeadModel().fit(load_beads())
+    model.predict("ER70S-6", wire_mm=1.2, wfs_m_min=4.0, ts_mm_s=6.0, V=17.8, I=164)
+
 ## Layout
 
     openwaam/
@@ -192,6 +204,7 @@ assumptions to replace with your own. See the documentation page "Cost of a buil
       cosim.py                     PyBullet <-> thermal coupling
       cases/                       built-in case files
       pipeline.py, cli.py, viz.py, io_vtk.py
+      ml/                          separate, experimental: bead size from published data (pip install openwaam[ml])
     website/                       landing page; docs/ is built with MkDocs (GitHub Pages)
     docs/theory.md                 equations and modelling choices
     docs/validation.md             what is verified, what is not

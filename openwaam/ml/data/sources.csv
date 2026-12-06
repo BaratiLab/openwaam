@@ -1,0 +1,38 @@
+source,reference,alloy,process,beads,used_for_training
+Afandi 2025,10.30880/rpmme.2025.06.01.034,SS316L,,3,0
+Chaudhari 2022,10.3390/met12071232,316L,GMAW,15,0
+Chen 2016,https://www.atlantis-press.com/article/25856225.pdf,Ti-6Al-4V,arc-wire (type not stated),10,0
+Di 2024,10.3390/mi15050615,316L,CMT,85,85
+Du 2023,10.3390/ma16165716,ER4047,pulsed MIG,17,16
+Elsokaty 2023,10.3390/jmmp7010003,ER70S-6,GMAW,3,3
+Fei 2026,10.3390/ma19204275,309L wire on 304 plate,CMT,22,21
+Gogulraj 2026,10.1038/s41598-026-58840-0,DSS 2507 (on mild steel),CMT,18,0
+Karimi 2022,10.1007/s00170-022-09816-7,Ni-WC MMC tubular cored wire on steel plate,CMT,16,0
+Li 2018,10.1007/s00170-018-1786-3,copper-coated low-carbon steel wire (C 0.11; Mn 1.8-2.1; grade not named),GMAW,1,1
+Liu 2023,10.3390/coatings13091578,Ti-6Al-4V (TC4),GTAW,17,17
+Liu 2024,10.3390/ma17061337,ER308L wire on 304 plate,GTAW,25,0
+McNicol 2026,10.3390/app162211370,ER70S-6,GMAW,4,4
+Ni 2023,10.3390/ma16072639,RM535 hot-forging-die repair wire (1.7Cr-1.65Mo-2.6Ni),GMAW,1,0
+Patel 2025,10.3390/engproc2025114014,80B2 low-alloy metal-cored wire,GMAW,15,0
+Pereira 2024,10.3390/ma17225422,ER316LSi wire on S275JR plate,CMT,7,7
+Pinto-Lopera 2016,10.3390/s16091500,ER70S-6,GMAW (constant voltage),9,1
+Pipaliya 2025,10.3390/engproc2025114020,TM-B6 (E81T1-B6C) 5Cr-0.5Mo cored wire,GMAW,15,15
+Rani 2022,10.3390/ma15207094,G3Si1,GMAW,6,0
+Saravanakumar 2025,10.24425/amm.2025.153504,ER5356,MIG,8,0
+Shams 2024,10.21608/ijmti.2024.338250.1117,ER5356,MIG,8,0
+Shi 2022,10.3390/ma15217500,Ti-6Al-4V,GMAW (MIG),1,0
+Singh 2026,10.1007/s00170-026-18086-6,SS410 wire on mild steel plate,CMT,50,50
+Slavicek 2026,10.5281/zenodo.15055769,AZ61,CMT,19,19
+Subadra 2024,10.1007/s40194-024-01855-w,316L,MIG,58,55
+Thakar 2023,10.1515/htmp-2022-0305,MEGAFIL 742 M metal-cored wire (for S690QL),GMAW,15,0
+Uddin 2026,10.21203/rs.3.rs-10871765/v1,ER70S-6,GMAW,168,167
+Vaghasia 2025,10.3390/engproc2025114013,SS316L,GMAW,9,0
+Vora 2022,10.3390/app12105060,Metalloy 80B2 metal-cored wire (1.25Cr-0.5Mo),GMAW,15,0
+Vora 2023,10.3390/ma16145147,SS309L wire on SS316L plate,GMAW,15,0
+Wang 2023,10.3389/fmats.2023.1220202,Al (wire alloy not stated),GTAW/TIG,23,0
+Wang 2024,10.5937/fme2404563W,ER316L,GMAW,18,17
+Wang 2025,10.5937/fme2503471W,ER2209 duplex (metal-cored wire),GMAW,15,15
+Wu 2020,https://repository.tudelft.nl/file/File_3957c761-b5d5-4c3f-b070-6b6aeca52fe8,Union NiMoCr HSLA solid wire,GMAW (pulsed),24,24
+Xiao 2022,10.3390/mi13010137,AISI 420 stainless steel,GMAW,3,0
+Yao 2019,10.3390/ma12223662,316L wire on 304 plate (3 mm),GMAW (double-pulsed),26,0
+Yao 2020,10.3390/ma13112652,316L wire on 304 plate (3 mm),GMAW (pulsed),20,0

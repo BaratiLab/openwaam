@@ -49,6 +49,8 @@ nav:
       - Whole part: partscale.md
       - Robot cell: robot.md
       - Robot and melt pool, coupled: robot_dynamics.md
+  - Machine learning (experimental):
+      - Bead size from published data: ml.md
   - Background:
       - Equations and modelling choices: theory.md
       - What is checked, and what is not: validation.md
