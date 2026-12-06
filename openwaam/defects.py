@@ -40,6 +40,11 @@ class DefectCriteria:
     time_critical: tuple = (30.0, 120.0)        # s
     T_critical: float | None = None             # K, passed to the thermal model
     weights: tuple = (1.0, 1.0, 1.0, 1.0, 1.0)  # order of INDICATORS
+    fusion_at: str = "interface"                # where the reheat is judged for lack of fusion:
+    #   "interface" (0.13): on the face shared with the later neighbour, interpolated between this voxel's reheat
+    #   peak and the neighbour's peak, which is where fusion happens and does not depend on the voxel size;
+    #   "centre" (before 0.13): at the voxel centre, half a voxel below the face. On 2 mm voxels that flagged the
+    #   centre column of every steel wall (16-34 %), against 2 % on 1 mm voxels (PIONEER M1_30)
     note: str = ""
 
 
@@ -90,18 +95,27 @@ def assess(fields: dict, criteria: DefectCriteria | None = None, same_bead_gap: 
     ta = np.where(born, fields["t_act"], np.inf)
     Ts, Tb = float(fields["T_solidus"]), float(fields["T_boil"])
     # welded onto: a neighbour above or beside that arrived later than the same bead would
+    if c.fusion_at not in ("interface", "centre"):
+        raise ValueError("fusion_at must be 'interface' or 'centre'")
+    re = fields["reheat_peak"]
     later = np.zeros(born.shape, dtype=bool)
     pad = np.pad(ta, 1, constant_values=-np.inf)
+    ppad = np.pad(np.asarray(fields["peak_temperature"], dtype=float), 1, constant_values=-np.inf)
+    face = np.full(born.shape, -np.inf)          # hottest face shared with a later neighbour
     nx, ny, nz = born.shape
     for dx, dy, dz in ((0, 0, 1), (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0)):
         nb = pad[1 + dx:1 + dx + nx, 1 + dy:1 + dy + ny, 1 + dz:1 + dz + nz]
-        later |= np.isfinite(nb) & (nb > ta + same_bead_gap)
+        is_later = np.isfinite(nb) & (nb > ta + same_bead_gap)
+        later |= is_later
+        if c.fusion_at == "interface":
+            pk = ppad[1 + dx:1 + dx + nx, 1 + dy:1 + dy + ny, 1 + dz:1 + dz + nz]
+            face = np.where(is_later, np.maximum(face, 0.5 * (re + pk)), face)
     if not include_surface:
         bp = np.pad(born, 1)
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             later &= bp[1 + dx:1 + dx + nx, 1 + dy:1 + dy + ny, 1:1 + nz]
-    re = fields["reheat_peak"]
-    deficit = np.where(re < 0, 0.0, (Ts - re) / Ts)          # never cooled before being covered: still fused
+    T_fus = np.where(later, np.maximum(re, face), re) if c.fusion_at == "interface" else re
+    deficit = np.where(re < 0, 0.0, (Ts - T_fus) / Ts)       # never cooled before being covered: still fused
     risk = {
         "lack_of_fusion": np.where(later, _ramp(deficit, *c.fusion_deficit), 0.0),
         "vaporisation": _ramp(fields["peak_temperature"] / Tb, *c.vaporisation),
@@ -191,8 +205,10 @@ class DefectMapCriteria:
     """What counts as a possible defect on the map. Screening thresholds, not calibrated."""
     lack_of_fusion_risk: float = 0.5        # lack-of-fusion risk at or above which a voxel is marked
     porosity_risk: float = 0.5              # porosity risk at or above which a voxel is marked
-    gas_entrapment: tuple = (800.0, 2500.0)  # K/s just below the solidus: (no risk, full risk). Metal that freezes
-    #                                          this fast gives dissolved or shielding gas little time to leave
+    gas_entrapment: tuple | None = None     # K/s just below the solidus: (no risk, full risk), e.g. (800, 2500): metal
+    #   that freezes this fast gives dissolved or shielding gas little time to leave. Off by default since 0.13:
+    #   on six PIONEER steel walls it flagged 2-26 % of the wall, rising with dwell, while the radiographs showed
+    #   a few pores and rejected the 0 s and 240 s walls. Shielding and gas pick-up are not in the thermal history
     plate_fusion_deficit: tuple = (0.0, 0.15)  # (T_solidus - peak of the plate surface) / T_solidus under the first layer
     min_region_voxels: int = 1              # smaller connected regions are dropped
 
@@ -302,9 +318,10 @@ def defect_map(fields: dict, criteria: DefectCriteria | None = None, map_criteri
     """Map of possible lack of fusion and porosity from ``ThermalModel.fields()``.
 
     Lack of fusion: metal inside the part that a later bead was laid on or beside without taking it
-    back to its solidus (the lack_of_fusion indicator of ``assess``), and first-layer metal on plate
-    that never reached its solidus. Porosity: metal that came close to boiling (vaporisation), or
-    that froze so fast that gas had little time to leave (gas entrapment). Marked voxels are joined
+    back to its solidus at the shared face (the lack_of_fusion indicator of ``assess``), and first-layer
+    metal on plate that never reached its solidus. Porosity: metal that came close to boiling
+    (vaporisation) and, if ``map_criteria.gas_entrapment`` is set, metal that froze so fast that gas had
+    little time to leave. Marked voxels are joined
     into regions with a position and a size. This is a screening map: the thresholds are starting
     points and have not been calibrated against sectioned or scanned builds.
     """
@@ -320,7 +337,8 @@ def defect_map(fields: dict, criteria: DefectCriteria | None = None, map_criteri
         lof_plate[:, :, 0] = np.where(born[:, :, 0], _ramp(deficit, *mc.plate_fusion_deficit), 0.0)
     vap = np.nan_to_num(rep.risk["vaporisation"])
     rate = fields["cooling_rate"]
-    gas = np.where(np.isnan(rate), 0.0, _ramp(rate, *mc.gas_entrapment))
+    gas = (np.zeros(born.shape) if mc.gas_entrapment is None
+           else np.where(np.isnan(rate), 0.0, _ramp(rate, *mc.gas_entrapment)))
     lof = np.maximum(lof_bead, lof_plate)
     por = np.maximum(vap, gas)
     is_lof = born & (lof >= mc.lack_of_fusion_risk)

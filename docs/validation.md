@@ -2,8 +2,8 @@
 
 "Verified" below means compared with an analytic solution by a test in
 `tests/` that runs in CI. "Compared with experiments" means run against published
-measurements; there are three such comparisons so far, and only one of them is a
-clean pass.
+measurements. The table below lists every comparison made so far; few of them
+are clean passes, and the negative results are reported alongside the positive ones.
 
 ## Compared with experiments
 
@@ -14,6 +14,12 @@ clean pass.
 | Distortion, general part | Li et al. 2021: an H13 square on a plate held at one edge, four deposition patterns | along-the-bead option fails on rasters (-1 mm against 16.6); shrinkage in every direction gives the size (10 to 12 mm) but not the difference between patterns (5.7 to 16.6 measured); two fitted fractions bring the four patterns within 8 to 37 % but then miss the wall (1.2 of 3.4 mm) | **fails** as a general model: one calibrated setting per kind of part, order of magnitude otherwise |
 | Bead shape | Three ER70S-6 beads, 212 to 578 J/mm (Elsokaty et al. 2023) | Width 8 to 18 % too large, height 5 to 15 % too low | partial; one setting tuned on the first bead |
 | Arc response | Published melting-rate constants and 26 measured sets of current and wire feed for 1.2 mm steel wire | The assumed slope of -4 A/mm was about twice too steep and the default current too low for its wire feed; replaced in 0.8 by a melting relation that reproduces measured wire feeds within 8 % | failed, then fixed; the slope itself is still not compared with a recorded trace |
+| Arc current against torch height | Recorded 50 kHz waveforms, CTWD ramped 5 to 30 mm, 1.2 mm wire, short circuit (Hoelscher et al. 2021 data, 2022 paper); reference current from the training run only | Held-out ramp: MAE 5.9 A (4.6 to 7.6) against 10.6 for the old -4 A/mm line and 16.7 for constant current; slope -2.49 against -2.66 A/mm measured. Worse than the line at a constant 10 mm (6.7 against 5.2 A); fails at 2.5 m/min (20 to 24 A, all models) | passes on the ramp at the built-in feed; not at a constant CTWD or at a lower feed |
+| Arc dynamic response | Ushio and Mao 1997: torch oscillated 1.5 to 8 Hz, gain and phase of the current (digitised) | Quasi-static law: 3.2 A/mm in antiphase against 32 to 49 A/mm, leading antiphase by 37 to 75 degrees. The 0.13 dynamic arc (`openwaam.arc`, constants from the paper's Table 2, not fitted): 14 to 28 A/mm, phase -133 to -186 degrees; gain MAE 39 to 19 A/mm, phase MAE 49 to 28 degrees. On the Hoelscher ramp the dynamic model gives 6.9 A against 5.9 A for the quasi-static law | quasi-static **fails**; dynamic model partial: right shape, gain still 1.2 to 3 times low, too much lag above 4 Hz |
+| Part-scale temperature, longer builds; robot timing | PIONEER open WAAM repository (Zenodo 17608626): 32-layer ER70S-6 walls, dwell 30, 60, 240 s; plate thermocouple TC3; recorded TCP and arc at 32 Hz | Frozen defaults 42 to 86 K too cold (h_base 200 too high for this fixture). After a post-hoc fit of efficiency and h_base on one wall: MAE 10 to 12 K on the two held-out walls. Replaying recorded timing changes MAE by 0 to 2 K | frozen settings **fail**; post-hoc fit holds on held-out walls; timing effect small |
+| Layer height against dwell | PIONEER M1 walls, dwell 0 to 240 s, measured wall height and 3-D scans | 0.12: one value, 1.32 mm, against 1.24 to 1.58 mm measured (MAE 0.20 mm). 0.13 interlayer scaling (Rosenthal exponent, landing temperature from the model), width set on M1_60: held-out MAE 0.016 mm, largest error 0.023 mm; leave-one-out 0.014 mm | passes after one calibrated width; all six walls were seen before the form was chosen |
+| Distortion, second straight-wall set | PIONEER M1 walls: plate bow from 3-D scans after unclamping | Blind, corner clamps: 0.93 mm for every dwell against 1.06 to 1.78 mm measured (65 % of the mean); 0.40 mm with the underside held | partial; blind; under-predicts and has no dwell trend |
+| Defect map | PIONEER M1 walls: radiographs (ISO 17636-1), two of six rejected for porosity | 0.12: porosity rises with dwell (2 to 26 %) while the rejected walls are 0 s and 240 s; 16 to 34 % lack of fusion where the films show none. 0.13 (fusion judged at the shared face, gas entrapment off): lack of fusion 3 to 17 % at 2 mm and 1.9 % at 1 mm (M1_30); no porosity flagged on any wall | 0.12 **fails**; 0.13 removes most false positives but still flags lack of fusion that the films do not show, and cannot see the porosity that rejected two walls |
 | Robot programs | ABB's RAPID manuals; an independent G-code parser; the planned path | Four faults found in the RAPID export and fixed in 0.9; programs now pass a syntax, declaration and round-trip check | checked on paper, **not run on a controller** |
 | Robot dynamics | ABB's specification of the IRB 2600-12/1.65 (ISO 9283 figures, foundation loads) | Geometry, mass, reach and speeds agree; path deviation 0.21 to 0.60 mm against 0.60 mm and settling 0.08 to 0.13 s against 0.02 s at 5 to 10 m/s2; the model breaks down above that; two errors found and corrected. At 10 mm/s the model without lost motion was about ten times too accurate against a measured sibling arm; 0.10 adds a gear gap and output friction set on that measurement | consistent with the specification at speed; lost motion borrowed from another arm; no measurement on this arm |
 
@@ -225,15 +231,111 @@ test fails if a shipped case pairs a current and a wire feed more than 15 %
 apart.
 
 **What this is and is not.** The wire-feed and current comparison is against
-measurements. The slope is not: it follows from constants fitted to
-measurements, and no measured current trace against torch height was
-available to us. A data set that would test it directly exists (Hoelscher,
-Hassel and Maier, Int. J. Adv. Manuf. Technol. 120 (2022) 989, torch raised
-from 5 to 30 mm). The four sets of constants differ by about 15 % in current,
+measurements. The slope has since been compared with recorded current traces
+(next section), and the dynamic response with a published frequency response,
+which it fails. The four sets of constants differ by about 15 % in current,
 which is the uncertainty of the built-in values. The arc length is held
 constant, and the current responds at once; the wire takes about 0.2 s to
 travel through the extension, so at a 3 Hz weave the true response is
 probably smaller and later than modelled. Script: `examples/validation_arc`.
+
+### Arc current against a recorded torch-height ramp
+
+Data: Hoelscher, Maier and Hassel (2021), LUIS data repository,
+doi:10.25835/0011019, CC BY-SA 3.0; paper Int. J. Adv. Manuf. Technol. 120
+(2022) 989. Short-circuit GMAW, constant-voltage rectifier, 1.2 mm G3Si1 at
+3.4 m/min, M21, S235; CTWD programmed from 5 to 30 mm; U and I at 50 kHz.
+Script: `examples/validation_holscher_ctwd`.
+
+The training ramp gave one number: the mean current at 15 mm (147.5 A), the
+set point of the anchored models. Everything else was fixed before the
+held-out files were read. Observable: full-cycle mean current in 0.2 s
+windows (short circuits: U < 14 V for at least 30 us, as in the paper).
+
+| Held-out run | Relation, anchored | Relation, absolute | Line -4 A/mm | Constant |
+|---|---|---|---|---|
+| Ramp, 3.4 m/min | 5.9 (4.6-7.6) A | 6.3 | 10.6 (6.8-14.9) | 16.7 (12.3-21.7) |
+| Constant 10 mm | 6.7 (5.0-8.8) | 5.3 | 5.2 | 21.8 |
+| Ramp, 2.5 m/min | 20.8 | 23.1 | 21.5 | 24.2 |
+
+Slope on the held-out ramp: -2.66 A/mm measured (-3.18 to -2.14), -2.49 from
+the relation. It is too shallow below 10 mm (-7.4 against -4.8 A/mm) and the
+measured current stops falling above about 25 mm. The run-to-run floor
+(training ramp against its repeat) is 7.5 A, the same size as the model error.
+At a constant 10 mm the measured current drifts from 181 to 163 A, which no
+model here represents. Two of the four published constant sets make the
+anchored relation worse than the old line; the built-in set is the best of
+the four on these data.
+
+### Arc dynamic response
+
+Ushio and Mao (1997) oscillated the torch vertically at 1.5 to 8 Hz in short
+circuit (1.2 mm wire, 5.2 m/min, about 195 A). The digitised gain is 32 to
+49 A/mm, the phase -143 to -105 degrees. The relation gives the right mean
+current (189 A) but 3.2 A/mm and -180 degrees at every frequency, 10 to 15
+times too small. Within a fraction of a second a change of torch height
+changes the arc length, not the electrode extension, and the constant-voltage
+source answers with a large change of current. The relation holds only for
+changes slower than this. Script: `examples/validation_arc_dynamic`.
+
+### Thermal history of longer builds and the effect of robot timing (PIONEER)
+
+Data: Wire-arc Additive Manufacturing Open Repository, Zenodo
+doi:10.5281/zenodo.17608626 (AIMEN, Fraunhofer SCAI, EBAMS), CC BY 4.0.
+32-layer ER70S-6 walls on a 250 x 150 x 12 mm plate, 131 A, 13.4 V,
+4 m/min, 10 mm/s; dwell 30, 60 and 240 s; monitoring at about 32 Hz (TCP,
+U, I, wire feed, thermocouples). Only thermocouple 3 can be located (from
+the providers' own FE model). Script: `examples/validation_pioneer_timing`;
+frozen settings and the order of events in its `PREREGISTRATION.md`.
+
+Four variants on one grid: A nominal timing from the process plan; B nominal
+speed with the measured start of every layer; C the measured TCP position
+and arc on/off at 32 Hz; D as C with measured U*I.
+
+- With the frozen defaults (efficiency 0.8, h_base 200 W/m2K) the model is
+  42 to 86 K too cold at TC3 and cools to ambient about 850 s after the
+  build, where the plate stays near 95 C. The fixture is not documented;
+  200 W/m2K is too much heat loss through it.
+- A post-hoc sweep of h_base and efficiency on M1_60 (12 runs) selected 0.9
+  and 30 W/m2K. On the held-out walls: MAE 10.4 K (M1_30) and 11.5 K
+  (M1_240) with nominal timing. This is calibration on one wall, tested on
+  two.
+- Timing: the plan underestimates every gap by about 2.8 s, so nominal timing
+  is 89 to 97 s early by the last layer. Replaying the recorded timing lowers
+  MAE by 2.0 K on M1_30 (0.9 to 3.1) and 1.1 K on M1_60, and not at all on
+  M1_240; RMSE rises slightly. B equals C: the effect is the start time of
+  each layer, not the speed within a pass. With the frozen settings the
+  effect is invisible under the bias.
+- On 1 mm voxels with the frozen settings: MAE 85.7, 71.1 and 42.8 K (30,
+  60, 240 s); A against C 0.35, 0.10 and 0.00 K, every interval containing
+  zero. The recorded power (D) helps by 1.2 to 3.2 K. The 2 mm and 1 mm grids differ by 2 to 3 K.
+
+### Layer height, plate bow and defect map against dwell (PIONEER)
+
+Six M1 walls, dwell 0 to 240 s; thermal input at 2 mm with the frozen
+settings and nominal timing; settings fixed before the predictions
+(`examples/validation_pioneer_extra/PREREGISTRATION.md`; the measured values
+were known). Full tables in `examples/validation_pioneer_extra/RESULTS.md`.
+
+- **Layer height.** The bead model gives 1.32 mm (6.23 mm wide) for every
+  dwell; measured 1.24 mm at 0 s rising to 1.58 mm at 240 s. A hotter wall
+  spreads the same metal wider: the scanned effective width falls from 6.75
+  to 5.12 mm. The scanned cross-section (8.0 to 8.7 mm2 per layer) matches the
+  measured wire feed (4.3 to 4.45 m/min, not the planned 4.0) within a few
+  per cent.
+- **Plate bow.** Edge sagitta over 250 mm from the scans: 1.06 to 1.78 mm,
+  not monotone in dwell; the in-fixture scans show nearly the same bow.
+  Blind prediction with the Ding along-the-bead setting and corner clamps:
+  0.92 to 0.93 mm for every wall (65 % of the mean); 0.40 mm with the whole
+  underside held. The providers' FE keeps the plate clamped and cannot be
+  compared.
+- **Defect map.** All flagged porosity is "gas entrapment" from fast
+  freezing, so it rises with dwell (2 to 26 % of the wall), while the
+  rejected walls are 0 s and 240 s and the worst, 0 s, is flagged least.
+  16 to 34 % is flagged for lack of fusion, mostly the centre column of the
+  2 mm grid; no film shows lack of fusion. On 1 mm voxels (M1_30) the
+  lack-of-fusion share falls to 2.3 % and porosity to 2.1 %: the 2 mm marks
+  are a grid artefact.
 
 ### Robot dynamics: the arm against its specification
 
@@ -374,7 +476,8 @@ real path are not covered by a text check.
 ## Not validated: treat as qualitative until you check them
 
 - **Bead shape beyond the three beads above.** One steel wire, one shielding
-  gas, one grid. The result depends on the mushy-zone settings and, less, on
+  gas, one grid. Layer height in a wall does not depend on interlayer
+  temperature (27 % between 0 s and 240 s dwell on the PIONEER walls). The result depends on the mushy-zone settings and, less, on
   `wetting` and `contact_angle`.
 - **Metal recycling.** Sub-grid wisps of metal that detach from the pool are
   removed and fed back in under the wire. This conserves volume exactly but
@@ -395,7 +498,9 @@ real path are not covered by a text check.
 - **Material data.** Representative constants per alloy family, with a single
   density and no temperature dependence beyond solid/liquid values.
 - **Inherent strain.** The default is a physically motivated starting value.
-  Distortion magnitudes are only as good as its calibration.
+  Distortion magnitudes are only as good as its calibration. The along-the-bead
+  setting under-predicts the PIONEER walls by about a third, blind, depends on
+  the assumed clamps by a factor of about two, and has no dwell dependence.
 - **Robot dynamics.** The IRB 2600 kinematics, joint ranges and speeds are
   those of the ROS-Industrial model. Link inertias are integrated from the
   meshes at one uniform density. Gearbox stiffness, rotor inertia, friction,
@@ -403,9 +508,9 @@ real path are not covered by a text check.
   See `docs/robot_dynamics.md` for what would have to be measured.
 - **Arc self-regulation.** The current follows CTWD through a wire-melting
   relation whose constants come from the literature for steel (see above).
-  The slope has not been compared with a recorded current trace, the response
-  is instantaneous, and the arc length and heat distribution do not change
-  with CTWD.
+  The quasi-static slope agrees with one recorded ramp at one wire feed; the
+  response is instantaneous, which is 10 to 15 times too small at 1.5 to 8 Hz,
+  and the arc length and heat distribution do not change with CTWD.
 - **Two-way coupling as a whole.** The loop behaves as it should
   qualitatively. There is no experimental comparison of the current trace or
   of the bead laid by a weaving torch.
@@ -426,11 +531,60 @@ real path are not covered by a text check.
   phase-transformation strain beyond what the inherent strain stands in for,
   so clamped-state stresses can exceed yield (they do in the wall example).
 
+## Changes in 0.13 made after these comparisons
+
+Four of the failures above led to changes. Each was made after the data had been seen, so the
+numbers after the change are not blind.
+
+- **Arc dynamics.** New `openwaam.arc.DynamicArc`: power source, cables, wire extension,
+  arc and wire melting as a lumped circuit, with an averaged short-circuit form. Its constants
+  are the open-arc values Ushio and Mao list (Table 2). Two values are not taken from that table:
+  the sign of the arc resistance (theirs makes this circuit unstable) and the hot-wire
+  resistivity (0.6 µΩ m, assumed). The co-simulation still uses the quasi-static law, which is
+  better on slow ramps (5.9 against 6.9 A on the Hoelscher ramp). Scripts:
+  `examples/validation_arc_dynamic/ushio_dynamic.py` and
+  `examples/validation_holscher_ctwd/holscher_dynamic_check.py`.
+- **Lack of fusion.**
+  - The reheat is judged on the face a voxel shares with the later bead, interpolated between
+    the two voxel centres, not at the centre half a voxel below.
+  - PIONEER walls at 2 mm: 3 to 17 % (16 to 34 % before). M1_30 at 1 mm: 1.9 % (2.3 %).
+  - 40 x 40 x 12 mm block: 8 to 9 % at 3, 2 and 1.5 mm (15 to 16 % with the old rule).
+  - The 2 mm walls are still flagged more than the 1 mm wall, and still more than the films show.
+  - `DefectCriteria(fusion_at="centre")` restores the old rule.
+- **Gas-entrapment porosity** is off by default; set `DefectMapCriteria(gas_entrapment=(800, 2500))`
+  to restore it. Fast freezing did not track the radiographs. The map now flags no porosity on
+  the PIONEER walls, so it misses the porosity that rejected two of them. Shielding and gas
+  pick-up are not in the thermal history.
+- **Layer height.** `BeadModel.layer_height_wall(..., interlayer_temperature=T, reference_temperature=T_ref, T_solidus=Ts)`
+  scales the wall width by sqrt((Ts - T_ref) / (Ts - T)). The width at T_ref has to come from a
+  measured wall. Without these arguments nothing changes.
+- **Fixture heat loss.** `partscale.FIXTURE_H_BASE` lists h_base values that have been checked
+  against thermocouples. The default is unchanged.
+
+Not changed:
+- **Distortion** under-predicts the PIONEER bow by a third and depends on the fixture, which is
+  not documented. A scale factor fitted to these walls would hide that.
+- **Thermal default settings.** The fixture changes h_base by a factor of seven.
+- **Hoelscher, constant CTWD and 2.5 m/min.** The current drifts at a fixed CTWD, and the source
+  reports the 2.5 m/min process as unstable.
+
 ## Defect map: grid dependence
 
-The defect map (see [the build record page](certification.md)) has no measurement behind it. One
-numerical check was made: the share of a 40 x 40 x 12 mm steel block that is marked, at three grids.
-Possible porosity falls from 16 % at 3 mm voxels to 2.7 % at 2 mm and 0.6 % at 1.5 mm, so it is not
-converged. Possible lack of fusion stays between 24 and 31 %, which is more than sound practice
-produces. The map shows where the thermal history is least favourable; the marked share is not a
-defect fraction. The acceptance limits on it are therefore off by default.
+The only measurement behind the defect map (see [the build record page](certification.md)) is the
+PIONEER radiographs. The numerical check is the marked share of a 40 x 40 x 12 mm steel block at
+three grids, rerun for 0.13 (`examples/defect_grid/defect_grid_block.py`):
+- **Lack of fusion.** 15 to 16 % with the 0.12 rule; 8.0 to 8.8 % with fusion judged at the shared
+  face. Nearly independent of the grid, but still more than sound practice produces.
+- **Porosity.** Almost all vaporisation: 29, 24 and 15 % at 3, 2 and 1.5 mm. Not converged.
+
+The map shows where the thermal history is least favourable; the marked share is not a defect
+fraction. The acceptance limits on it are therefore off by default.
+
+**Against radiographs of six PIONEER walls (2 mm voxels).**
+- **With the 0.12 defaults the map fails.** Flagged porosity follows the cooling rate and rises
+  with dwell, while the rejected walls are the 0 s and 240 s ones. The centre column of every wall
+  is flagged for lack of fusion, which no film shows.
+- **With the 0.13 defaults:**
+  - Lack of fusion falls to 3 to 17 %, and to 1.9 % at 1 mm.
+  - No porosity is flagged. That is right for the four accepted walls and misses the two rejected
+    ones.

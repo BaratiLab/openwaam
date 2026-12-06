@@ -39,7 +39,7 @@ def test_metal_that_froze_too_fast_or_boiled_becomes_a_porosity_region():
     f = _fields()
     f["cooling_rate"][8:10, 2:4, 5] = 5000.0                  # froze before gas could leave
     f["peak_temperature"][1, 9, 6] = 3100.0                   # reached boiling
-    m = defect_map(f)
+    m = defect_map(f, map_criteria=DefectMapCriteria(gas_entrapment=(800.0, 2500.0)))   # gas entrapment is opt-in
     por = sorted((r for r in m.regions if r["type"] == "porosity"), key=lambda r: -r["voxels"])
     assert [r["voxels"] for r in por] == [4, 1]
     assert por[0]["cause"] == "gas entrapment" and por[1]["cause"] == "vaporisation"
@@ -66,9 +66,30 @@ def test_map_writes_a_picture_a_table_and_a_volume_file(tmp_path):
     f = _fields()
     f["reheat_peak"][4:7, 5:7, 2] = 1200.0
     f["cooling_rate"][8:10, 2:4, 5] = 5000.0
-    m = defect_map(f)
+    m = defect_map(f, map_criteria=DefectMapCriteria(gas_entrapment=(800.0, 2500.0)))
     m.plot(tmp_path / "map.png"); m.regions_csv(tmp_path / "regions.csv"); m.to_vtk(tmp_path / "map.vtk")
     assert (tmp_path / "map.png").stat().st_size > 5000
     rows = (tmp_path / "regions.csv").read_text().strip().splitlines()
     assert rows[0].startswith("id,type,cause") and len(rows) == 3
     assert "defect_kind" in (tmp_path / "map.vtk").read_text(errors="ignore")[:4000]
+
+
+def test_gas_entrapment_is_off_by_default():
+    f = _fields()
+    f["cooling_rate"][8:10, 2:4, 5] = 5000.0                  # fast freezing alone is not flagged
+    f["peak_temperature"][1, 9, 6] = 3100.0                   # boiling still is
+    por = [r for r in defect_map(f).regions if r["type"] == "porosity"]
+    assert [r["voxels"] for r in por] == [1] and por[0]["cause"] == "vaporisation"
+
+
+def test_lack_of_fusion_is_judged_at_the_shared_face_not_half_a_voxel_below_it():
+    # one linear temperature profile through the face between layer 2 and the layer above: 1800 K at the
+    # face (remelted: the solidus is 1750 K), 400 K/mm. On 2 mm voxels the centres sit 1 mm either side:
+    # 1400 K below (reheat peak), 2200 K above (peak). Judged at the centre that is lack of fusion; at the face not.
+    from openwaam.defects import DefectCriteria
+    for d, below, above in ((2e-3, 1400.0, 2200.0), (1e-3, 1600.0, 2000.0)):
+        f = _fields(d=d)
+        f["reheat_peak"][:, :, 2] = below
+        f["peak_temperature"][:, :, 3] = above
+        assert defect_map(f, DefectCriteria(fusion_at="centre")).summary()["lack_of_fusion"]["fraction"] > 0.05
+        assert defect_map(f).summary()["lack_of_fusion"]["fraction"] == 0.0

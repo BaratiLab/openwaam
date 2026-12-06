@@ -49,25 +49,31 @@ Each voxel of the part is marked sound, possible lack of fusion, possible porosi
 
 | Mark | Rule |
 |---|---|
-| Lack of fusion, between beads | metal that a later bead was laid on or beside, and that the later bead did not bring back to the solidus |
+| Lack of fusion, between beads | metal that a later bead was laid on or beside, and whose shared face the later bead did not bring back to the solidus (0.13; before, the voxel centre) |
 | Lack of fusion, at the plate | first-layer metal over plate that never reached the solidus |
 | Porosity, vaporisation | peak temperature close to boiling |
-| Porosity, gas entrapment | cooling through the freezing range fast enough to trap gas |
+| Porosity, gas entrapment | cooling through the freezing range fast enough to trap gas; off by default since 0.13 |
 
 Connected marks are grouped into regions with volume, position, layer range and cause.
 
 **Read the map for where, not how much.** The thresholds are not calibrated against sectioned or
-scanned builds, and the marked share depends on the grid. On a 40 x 40 x 12 mm steel block:
+scanned builds, and the marked share depends on the grid. On a 40 x 40 x 12 mm steel block
+(default process, `examples/defect_grid/defect_grid_block.py`):
 
-| Voxel (mm) | Marked lack of fusion | Marked porosity |
-|---|---|---|
-| 3.0 | 26 % | 16 % |
-| 2.0 | 24 % | 2.7 % |
-| 1.5 | 31 % | 0.6 % |
+| Voxel (mm) | Lack of fusion, 0.12 rule | Lack of fusion, 0.13 | Porosity, 0.12 | Porosity, 0.13 |
+|---|---|---|---|---|
+| 3.0 | 15 % | 8.0 % | 29 % | 29 % |
+| 2.0 | 15 % | 8.0 % | 26 % | 24 % |
+| 1.5 | 16 % | 8.8 % | 15 % | 15 % |
 
-The porosity share is not converged at these grids, and a quarter of a solid block marked as
-possible lack of fusion is more than sound practice produces: the part-scale model does not resolve
-how neighbouring beads remelt each other. Hydrogen porosity in aluminium is not a thermal-history
+The table in versions before 0.13 (24 to 31 % lack of fusion, 0.6 to 16 % porosity) was made with
+earlier process defaults and is not reproduced by this script.
+
+- **Lack of fusion.** Judging fusion at the shared face halves the marked share and makes it
+  nearly independent of the grid. It is still more than sound practice produces.
+- **Porosity.** On this block it is almost all vaporisation: the model's pool overheats. It is not
+  converged.
+- **Against radiographs.** On the PIONEER walls, see `docs/validation.md`. Hydrogen porosity in aluminium is not a thermal-history
 effect and is not on the map. For these reasons the four defect limits of the record are off by
 default.
 

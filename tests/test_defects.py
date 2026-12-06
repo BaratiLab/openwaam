@@ -53,9 +53,12 @@ def test_lack_of_fusion_needs_a_later_neighbour_and_a_cold_interface():
     f = dict(born=born, t_act=t_act, reheat_peak=re, peak_temperature=np.full(born.shape, 1700.0),
              time_liquid=np.ones(born.shape), time_above_critical=np.zeros(born.shape),
              cooling_rate=np.full(born.shape, 300.0), T_solidus=Ts, T_boil=3000.0)
-    r = assess(f, DefectCriteria())
+    r = assess(f, DefectCriteria(fusion_at="centre"))                  # reheat judged at the voxel centre
     assert r.risk["lack_of_fusion"][1, 1, 0] == 1.0 and np.nansum(r.risk["lack_of_fusion"]) == 1.0
     assert np.isclose(r.fraction["lack_of_fusion"], 1 / 18) and r.fraction["vaporisation"] == 0.0
+    r = assess(f, DefectCriteria())                                    # at the face: (1000 + 1700) / 2 = 1350 K
+    assert np.isclose(r.risk["lack_of_fusion"][1, 1, 0], (1500 - 1350) / 1500 / 0.15)
+    assert np.isclose(r.fraction["lack_of_fusion"], 1 / 18)
 
 
 def test_blade_count_from_a_synthetic_wheel():

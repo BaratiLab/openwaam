@@ -1,0 +1,68 @@
+{
+ "model_gain_range_A_per_mm": [
+  2.177337735162117,
+  3.2452295195064185
+ ],
+ "model_phase_deg": -180.0,
+ "model_setpoint_current_A": {
+  "Fujimura 1987": 187.479707246712,
+  "Lesnewich (NISTIR 5037)": 171.3593368442042,
+  "Quintino & Allum 1984": 171.62039739598126,
+  "Richardson 1994 (built-in)": 188.91038667726656
+ },
+ "measured_gain_range_A_per_mm": [
+  32.0,
+  48.5
+ ],
+ "measured_phase_range_deg": [
+  -143.0,
+  -105.0
+ ],
+ "gain_ratio_range": [
+  9.86062767137254,
+  14.945013814424009
+ ],
+ "reported_mean_current_A": [
+  190,
+  200
+ ],
+ "note": "digitised data; vertical oscillation at 20 mm torch height, 5.2 m/min, Ar+20%CO2",
+ "dynamic_model": {
+  "dynamic, open arc": {
+   "gain_range_A_per_mm": [
+    11.876675496661178,
+    17.641807476186006
+   ],
+   "phase_range_deg": [
+    -191.11221753140325,
+    -144.38540677269953
+   ],
+   "gain_ratio_measured_over_model": [
+    1.8271952134711167,
+    3.620541793205375
+   ],
+   "gain_MAE_A_per_mm": 26.114155679309256,
+   "phase_MAE_deg": 38.05559970544479
+  },
+  "dynamic, dip transfer (averaged)": {
+   "gain_range_A_per_mm": [
+    13.846004466573913,
+    27.637754939305136
+   ],
+   "phase_range_deg": [
+    -185.89898236457282,
+    -132.57711963699
+   ],
+   "gain_ratio_measured_over_model": [
+    1.207893727846986,
+    3.1055890602814475
+   ],
+   "gain_MAE_A_per_mm": 19.1795385721844,
+   "phase_MAE_deg": 28.384901112374394
+  },
+  "quasi-static (cosim.arc_current)": {
+   "gain_MAE_A_per_mm": 38.95477048049358,
+   "phase_MAE_deg": 49.4
+  }
+ }
+}

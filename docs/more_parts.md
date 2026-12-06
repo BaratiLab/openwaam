@@ -42,6 +42,8 @@ package, at several arc-power levels (19 builds).
 
 ![sweep](images/materials_sweep.png)
 
+Defect shares below were computed with the 0.12 rules: lack of fusion judged at the voxel centre, gas entrapment on. Since 0.13 the defaults differ (see `docs/validation.md`), and these shares have not been recomputed.
+
 | alloy, starting settings | energy to melt (GJ/m3) | median peak / liquidus | lack of fusion | vaporisation | slow cooling |
 |---|---|---|---|---|---|
 | ER70S-6 | 9.0 | 1.22 | 25 % | 17 % | 0 % |

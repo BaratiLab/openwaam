@@ -23,6 +23,19 @@ SB = 5.670374e-8
 NEVER = 1e30
 
 
+# Heat loss under the plate (ThermalConfig.h_base, W/m2/K) for fixtures that have been compared with
+# thermocouples. The default, 200, is a plate lying on a steel table. It is too high for a plate held
+# off the table: on the PIONEER walls (plate on four corner clamps) it left the model 40-85 K too cold.
+FIXTURE_H_BASE = {
+    "on_table": dict(h_base=200.0, source="default; not compared with a measurement"),
+    "water_cooled_backing": dict(h_base=300.0, source="Ding et al. 2011 wall (examples/validation_ding_wall); "
+                                 "set before the thermocouple data were read; peak 364 C at 5 mm against 364 C"),
+    "corner_clamps": dict(h_base=30.0, source="PIONEER M1_60, fitted together with an arc efficiency of 0.9 "
+                          "(examples/validation_pioneer_timing); held out: M1_30 and M1_240, MAE 10-12 K at TC3. "
+                          "Use the efficiency with it: the two were fitted as a pair"),
+}
+
+
 @dataclass
 class ThermalConfig:
     """Grid, boundary conditions, heat source and output settings of the part-scale thermal model. SI units."""
@@ -34,7 +47,7 @@ class ThermalConfig:
     T_ambient: float = 300.0
     T_substrate: float = 300.0            # preheat
     h_conv: float = 15.0                  # W/m2/K on free surfaces
-    h_base: float = 200.0                 # W/m2/K under the plate (fixture contact)
+    h_base: float = 200.0                 # W/m2/K under the plate (fixture contact); see FIXTURE_H_BASE
     deposit: bool = True                  # False: heat source only, no material added
     deposit_superheat: float = 100.0      # new metal arrives at liquidus + this
     # Goldak double ellipsoid; None -> derived from the bead size

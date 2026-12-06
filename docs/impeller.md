@@ -113,6 +113,8 @@ layers) and only the alloy changes. `thermal.py` takes the alloy and an output f
 
 ![three alloys](images/impeller_three_alloys.png)
 
+Defect shares below were computed with the 0.12 rules: lack of fusion judged at the voxel centre, gas entrapment on. Since 0.13 the defaults differ (see `docs/validation.md`), and these shares have not been recomputed.
+
 | | Inconel 718 | Ti-6Al-4V | 316L |
 |---|---|---|---|
 | Build time | 4 h 38 min | 4 h 27 min | 4 h 23 min |

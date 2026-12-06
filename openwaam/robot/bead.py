@@ -54,9 +54,33 @@ class BeadModel:
         """Layer height of a flat multi-bead layer (area / step-over)."""
         return self.area / self.step_over
 
-    def layer_height_wall(self, wall_width: float | None = None) -> float:
+    def layer_height_wall(self, wall_width: float | None = None, interlayer_temperature: float | None = None,
+                          reference_temperature: float | None = None, T_solidus: float | None = None) -> float:
         """Layer height of a single-bead wall. After the first layer the bead
         sits on a wall of its own width, so the cross-section is closer to a
-        rectangle with a rounded top: area / (0.9 * width)."""
+        rectangle with a rounded top: area / (0.9 * width).
+
+        Interlayer temperature (0.13, optional). A hotter wall spreads the same metal wider and lower.
+        If ``interlayer_temperature`` is given, the width (``wall_width`` or the bead's own) is taken to
+        hold at ``reference_temperature`` and is scaled by ``interlayer_width_factor``; both temperatures
+        in K, with the alloy's ``T_solidus``. Without it the result is unchanged from earlier versions."""
         w = wall_width or self.width
+        if interlayer_temperature is not None:
+            if reference_temperature is None or T_solidus is None:
+                raise ValueError("an interlayer temperature needs reference_temperature (where the width holds) and T_solidus")
+            w = w * interlayer_width_factor(interlayer_temperature, reference_temperature, T_solidus)
         return self.area / (0.9 * w)
+
+
+def interlayer_width_factor(T: float, T_ref: float, T_solidus: float) -> float:
+    """Width of a wall bead laid on metal at T relative to one laid on metal at T_ref (K).
+
+    Rosenthal's moving point source on a thick body gives a pool width proportional to
+    (T_solidus - T0)^(-1/2), with T0 the temperature of the metal ahead of the arc; the bead
+    spreads to about the pool width. The exponent is the analytic one and is not fitted. On the
+    PIONEER walls (ER70S-6, dwell 0-240 s, model landing temperature 195-699 C) the scaled layer
+    height, anchored on one wall, follows the other five within 0.03 mm
+    (examples/validation_pioneer_extra/layer_height_interlayer.py); not checked on other alloys."""
+    if not T < T_solidus or not T_ref < T_solidus:
+        raise ValueError("temperatures must be below the solidus")
+    return float(np.sqrt((T_solidus - T_ref) / (T_solidus - T)))

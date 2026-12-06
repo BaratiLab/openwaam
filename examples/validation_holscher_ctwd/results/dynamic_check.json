@@ -1,0 +1,26 @@
+{
+ "eval_slope": {
+  "dynamic_open_arc": 6.905165176271083,
+  "dynamic_dip_averaged": 6.876560308465146,
+  "I_mean_revised": 5.940454545454544,
+  "I_mean_legacy": 10.598969696969698,
+  "I_mean_constant": 16.72181818181818,
+  "n_windows": 66
+ },
+ "eval_constant": {
+  "dynamic_open_arc": 7.8805317692269155,
+  "dynamic_dip_averaged": 7.624737522548645,
+  "I_mean_revised": 6.694545454545448,
+  "I_mean_legacy": 5.233636363636362,
+  "I_mean_constant": 21.822727272727263,
+  "n_windows": 66
+ },
+ "trainings_data": {
+  "dynamic_open_arc": 6.906602277558517,
+  "dynamic_dip_averaged": 6.9614877869667255,
+  "I_mean_revised": 5.007692307692306,
+  "I_mean_legacy": 12.034646153846156,
+  "I_mean_constant": 15.980153846153847,
+  "n_windows": 65
+ }
+}

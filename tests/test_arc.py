@@ -88,3 +88,40 @@ def test_height_sensing_inverts_the_arc_law():
     p, cpl = Process(current=140.0, wire_feed_speed=0.06), CouplingConfig()
     for ctwd in (0.012, 0.015, 0.019):
         assert ctwd_from_current(p, cpl, arc_current(p, cpl, ctwd)) == pytest.approx(ctwd, abs=1e-7)
+
+
+# ---- dynamic arc (openwaam.arc), 0.13 ----
+from openwaam.arc import ArcCircuit, DynamicArc  # noqa: E402
+
+
+def _ushio():
+    return Process(current=195.0, wire_feed_speed=86.8e-3)
+
+
+def test_dynamic_arc_holds_its_steady_state():
+    arc = DynamicArc(_ushio(), 0.020, 195.0)
+    r = arc.simulate(np.array([0.0, 0.5]), np.array([0.020, 0.020]))
+    assert r.current[-1] == pytest.approx(195.0, abs=0.05)
+
+
+def test_dynamic_arc_tends_to_self_regulation_slowly_and_to_the_circuit_quickly():
+    p, c = _ushio(), ArcCircuit()
+    arc = DynamicArc(p, 0.020, 195.0, c)
+    g_slow, ph_slow = arc.frequency_response(0.02, periods=3, settle=1)
+    g_fast, ph_fast = arc.frequency_response(5.0)
+    assert g_slow == pytest.approx(abs(p.self_regulation_slope(arc.Le0, 195.0)), rel=0.15) and ph_slow < -165
+    R = c.source_slope + c.cable_resistance + c.arc_resistance + c.wire_resistance(p, arc.Le0)
+    assert g_fast == pytest.approx(c.arc_field / R, rel=0.15)
+    assert g_fast > 4 * g_slow
+
+
+def test_dip_transfer_averaging_raises_the_gain():
+    p = _ushio()
+    g_open, _ = DynamicArc(p, 0.020, 195.0, ArcCircuit()).frequency_response(4.0)
+    g_dip, _ = DynamicArc(p, 0.020, 195.0, ArcCircuit(short_circuit=True)).frequency_response(4.0)
+    assert g_dip > 1.2 * g_open
+
+
+def test_dynamic_arc_refuses_an_impossible_set_point():
+    with pytest.raises(ValueError):
+        DynamicArc(Process(current=60.0, wire_feed_speed=86.8e-3), 0.020)

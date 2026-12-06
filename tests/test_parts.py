@@ -1,3 +1,4 @@
+import pytest
 import numpy as np
 
 from openwaam import Process, get_material
@@ -50,3 +51,18 @@ def test_interpass_control_waits_until_the_start_point_has_cooled():
     assert np.isclose(held.t, free.t + held.t_shift, atol=2 * held.dt)
     part = held.active.astype(bool); part[:, :, : held.nsub] = False
     assert part.sum() == (free.active.astype(bool).sum() - free.nsub * free.nx * free.ny)   # same metal either way
+
+
+def test_interlayer_temperature_scales_the_wall_layer_height():
+    from openwaam import Process
+    from openwaam.robot import BeadModel
+    from openwaam.robot.bead import interlayer_width_factor
+    b = BeadModel.from_process(Process())
+    h0 = b.layer_height_wall()
+    assert b.layer_height_wall(interlayer_temperature=None) == h0                       # unchanged by default
+    assert b.layer_height_wall(interlayer_temperature=500.0, reference_temperature=500.0, T_solidus=1750.0) == pytest.approx(h0)
+    hot = b.layer_height_wall(interlayer_temperature=1000.0, reference_temperature=500.0, T_solidus=1750.0)
+    assert hot == pytest.approx(h0 / np.sqrt(1250.0 / 750.0)) and hot < h0
+    assert interlayer_width_factor(300.0, 300.0, 1750.0) == 1.0
+    with pytest.raises(ValueError):
+        b.layer_height_wall(interlayer_temperature=800.0)

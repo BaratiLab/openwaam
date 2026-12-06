@@ -1,0 +1,13 @@
+{
+ "T_solidus_K": 1750.0,
+ "reference_wall": "M1_60",
+ "MAE_mm": {
+  "v012_all": 0.19673664537538751,
+  "v012_held_out": 0.19347798083784878,
+  "interlayer_ref_M1_60_held_out": 0.016436185162404016,
+  "interlayer_leave_one_out": 0.014050816704010058
+ },
+ "max_abs_error_held_out_mm": 0.023372653007524002,
+ "calibrated_wall_width_mm": 5.361826542176936,
+ "note": "landing temperature from the frozen-settings thermal model (40-85 K too cold at the plate thermocouple)"
+}

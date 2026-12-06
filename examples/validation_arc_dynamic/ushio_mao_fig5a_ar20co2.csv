@@ -1,0 +1,18 @@
+# Digitised by eye from a 300 dpi render of Ushio & Mao (1997) Q. J. Japan Weld. Soc. 15(2) 272-280, Fig. 5(a), panel "Ar+20%CO2",
+# series dLtpp = 1.08 mm (solid line, triangles). Reading uncertainty about +-4 A/mm and +-4 deg; where the triangle was hidden
+# behind other markers (4 Hz) the mean of the visible markers is given and flagged.
+# Conditions (paper Sect. 2, Table 1): dip transfer, transistor CV source (0.18 V/100 A), 1.2 mm MIX-50S wire, 86.8 mm/s wire feed,
+# 190-200 A mean, standard torch height 20 mm, 300 mm/min, SM400 plate, Ar+20%CO2 20 l/min, Ls = 0.26 mH, U = 18.8 V.
+# Si: amplitude of the current fundamental / amplitude of torch height (A/mm). PHi: phase of current relative to torch height (deg);
+# a current exactly in antiphase with the height (instantaneous self-regulation) is -180 deg.
+f_Hz,Si_A_per_mm,PHi_deg,flag
+1.5,43,-136,
+2.0,48.5,-122,
+2.5,38,-113,
+3.0,44.5,-105,
+3.5,43,-134,
+4.0,40,-135,hidden_marker_mean_of_others
+5.0,32,-136,
+6.0,42.5,-141,
+7.0,47,-141,
+8.0,43.5,-143,

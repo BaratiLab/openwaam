@@ -1,0 +1,7 @@
+wall,dwell_s,landing_temperature_model_C,layer_height_measured_mm,layer_height_model_v012_mm,layer_height_interlayer_ref_M1_60_mm,layer_height_interlayer_leave_one_out_mm
+M1_0,0,699.3421,1.2437,1.3182,1.2482,1.2402
+M1_30,30,391.9624,1.4875,1.3182,1.4744,1.4613
+M1_60,60,306.8299,1.5312,1.3182,1.5312,1.5203
+M1_90,90,261.0436,1.5375,1.3182,1.5609,1.5544
+M1_120,120,232.3339,1.5562,1.3182,1.5792,1.5725
+M1_240,240,195.0961,1.5844,1.3182,1.6026,1.5949

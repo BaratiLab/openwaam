@@ -1,0 +1,41 @@
+constants,f_Hz,gain_A_per_mm,phase_deg,I_setpoint_A
+Richardson 1994 (built-in),1.5,3.245,-180,188.9
+Richardson 1994 (built-in),2,3.245,-180,188.9
+Richardson 1994 (built-in),2.5,3.245,-180,188.9
+Richardson 1994 (built-in),3,3.245,-180,188.9
+Richardson 1994 (built-in),3.5,3.245,-180,188.9
+Richardson 1994 (built-in),4,3.245,-180,188.9
+Richardson 1994 (built-in),5,3.245,-180,188.9
+Richardson 1994 (built-in),6,3.245,-180,188.9
+Richardson 1994 (built-in),7,3.245,-180,188.9
+Richardson 1994 (built-in),8,3.245,-180,188.9
+Quintino & Allum 1984,1.5,2.818,-180,171.6
+Quintino & Allum 1984,2,2.818,-180,171.6
+Quintino & Allum 1984,2.5,2.818,-180,171.6
+Quintino & Allum 1984,3,2.818,-180,171.6
+Quintino & Allum 1984,3.5,2.818,-180,171.6
+Quintino & Allum 1984,4,2.818,-180,171.6
+Quintino & Allum 1984,5,2.818,-180,171.6
+Quintino & Allum 1984,6,2.818,-180,171.6
+Quintino & Allum 1984,7,2.818,-180,171.6
+Quintino & Allum 1984,8,2.818,-180,171.6
+Fujimura 1987,1.5,2.739,-180,187.5
+Fujimura 1987,2,2.739,-180,187.5
+Fujimura 1987,2.5,2.739,-180,187.5
+Fujimura 1987,3,2.739,-180,187.5
+Fujimura 1987,3.5,2.739,-180,187.5
+Fujimura 1987,4,2.739,-180,187.5
+Fujimura 1987,5,2.739,-180,187.5
+Fujimura 1987,6,2.739,-180,187.5
+Fujimura 1987,7,2.739,-180,187.5
+Fujimura 1987,8,2.739,-180,187.5
+Lesnewich (NISTIR 5037),1.5,2.177,-180,171.4
+Lesnewich (NISTIR 5037),2,2.177,-180,171.4
+Lesnewich (NISTIR 5037),2.5,2.177,-180,171.4
+Lesnewich (NISTIR 5037),3,2.177,-180,171.4
+Lesnewich (NISTIR 5037),3.5,2.177,-180,171.4
+Lesnewich (NISTIR 5037),4,2.177,-180,171.4
+Lesnewich (NISTIR 5037),5,2.177,-180,171.4
+Lesnewich (NISTIR 5037),6,2.177,-180,171.4
+Lesnewich (NISTIR 5037),7,2.177,-180,171.4
+Lesnewich (NISTIR 5037),8,2.177,-180,171.4
