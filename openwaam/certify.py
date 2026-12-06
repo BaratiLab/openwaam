@@ -41,6 +41,7 @@ MODEL_STATUS = {
     "temperature history": "validated on one steel benchmark: plate peak temperatures within 14 K, run blind",
     "defect indicators": "uncalibrated screening thresholds, never compared with sectioned or scanned builds; the flagged share depends on the grid size, so read the map for where, not how much",
     "distortion": "order of magnitude only: one calibrated setting for single-bead walls, one for multi-bead blocks, neither transfers",
+    "melt pool": "one bead on flat metal at a chosen starting temperature, not coupled to the part's shape; penetration is under-predicted because the plasma jet is not modelled",
     "bead shape": "three steel beads: width 8 to 18 % too large, height 5 to 15 % too low",
     "arc (current and wire feed)": "melting relation reproduces measured wire feeds within 8 % for 1.2 mm steel wire",
     "robot reach and speed": "kinematics agree with the manufacturer's data; dynamics consistent with its specification, not measured",
@@ -65,6 +66,15 @@ class AcceptanceCriteria:
     require_reachable: bool = True
     max_arc_mismatch: float | None = 0.15                  # |current - current the wire feed draws| / that current
     max_build_time_s: float | None = None
+    # Melt-pool limits, checked against resolved pool runs passed as ``pools`` (see pool_evidence). All off by default:
+    # penetration is under-predicted (no plasma jet in the model), and a pool run stands for one location, not the part.
+    min_pool_penetration_mm: float | None = None           # fusion depth below the surface the bead is laid on
+    max_dilution: float | None = None                      # remelted area / (remelted + deposited) in the bead section
+    max_bead_width_error: float | None = None              # |resolved - planned| / planned
+    max_bead_height_error: float | None = None
+    max_pool_width_to_wall: float | None = None            # pool width / local wall thickness
+    min_boiling_margin_C: float | None = None              # boiling point minus the hottest metal
+    max_pool_length_drift: float | None = None             # change of pool length over the last fifth of the run / final length
 
     @classmethod
     def from_file(cls, path):
@@ -127,8 +137,104 @@ def _check(cid, description, value, limit, unit, basis, confidence, larger_is_wo
     return dict(id=cid, description=description, value=value, limit=limit, unit=unit, result=result, basis=basis, confidence=confidence)
 
 
+def pool_evidence(sim, location="", layer_height=None, bead_width=None, wall_thickness=None, history=None) -> dict:
+    """What a resolved melt-pool run says about one place in the build, as a block for the record.
+
+    sim             a ``MeltPoolSim`` that has been run
+    layer_height, bead_width, wall_thickness   planned values there (m); the comparisons that need a missing one are left out
+    history         [(time, pool length), ...] sampled during the run; without it nothing is said about steadiness
+    """
+    cfg, h, mat = sim.cfg, sim.cfg.h, sim.mat
+    pool = sim.pool_dimensions()
+    bead = sim.bead_metrics()
+    a = sim.interior(sim.alpha); Tp = sim.interior(sim.Tpeak); ks = sim.k_substrate
+    x0, x1 = cfg.torch_x0 + 3e-3, sim.torch_position()[0] - 4e-3
+    i0, i1 = max(int(x0 / h), 0), min(int(x1 / h), sim.nx - 1)
+    if i1 < i0:
+        i0, i1 = 0, sim.nx - 1
+    remelted = float((Tp[i0:i1 + 1, :, :ks] >= 0.5 * (mat.T_solidus + mat.T_liquidus)).sum()) * h * h
+    deposited = float(a[i0:i1 + 1, :, ks:].sum()) * h * h
+    dilution = remelted / (remelted + deposited) if remelted + deposited > 0 else 0.0
+    peak_C = float(sim.diagnostics()["Tmax"]) - 273.15
+    two_d = bool(getattr(cfg, "two_d", False))
+    domain_w = cfg.ly * (2.0 if (cfg.symmetry_y and not two_d) else 1.0)
+    touches = (not two_d) and pool["width"] >= 0.9 * domain_w
+    drift = None
+    if history is not None and len(history) >= 5 and history[-1][1] > 0:
+        t, L = np.array([v[0] for v in history], float), np.array([v[1] for v in history], float)
+        drift = float(abs(L[-1] - np.interp(t[0] + 0.8 * (t[-1] - t[0]), t, L)) / L[-1])
+    rel = lambda got, plan: None if plan is None else float(abs(got - plan) / plan)
+    return dict(
+        location=location, material=mat.name, grid_mm=h * 1e3, time_s=float(sim.t), initial_temperature_C=float(cfg.T_initial) - 273.15,
+        pool_mm={k: float(v) * 1e3 for k, v in pool.items()},
+        bead_mm=dict(height=bead["height"] * 1e3, width=bead["width"] * 1e3, penetration=bead["penetration"] * 1e3),
+        dilution=float(dilution), peak_temperature_C=peak_C, boiling_temperature_C=float(mat.T_boil) - 273.15,
+        boiling_margin_C=float(mat.T_boil) - 273.15 - peak_C,
+        planned_bead_width_mm=None if bead_width is None else bead_width * 1e3,
+        planned_layer_height_mm=None if layer_height is None else layer_height * 1e3,
+        bead_width_error=rel(bead["width"], bead_width), bead_height_error=rel(bead["height"], layer_height),
+        wall_thickness_mm=None if wall_thickness is None else wall_thickness * 1e3,
+        pool_width_to_wall=None if wall_thickness is None else float(pool["width"] / wall_thickness),
+        pool_length_drift=drift, touches_domain=bool(touches),
+        note=("The pool reaches the side of its domain, so its size is set by the domain and it is not judged. " if touches else "")
+             + "One bead on flat metal at the starting temperature; penetration is under-predicted (no plasma jet).")
+
+
+def simulate_pool(material, process, t_end, location="", config=None, T_initial=None, layer_height=None, bead_width=None,
+                  wall_thickness=None, samples=40, verbose=False) -> dict:
+    """Run the melt-pool model for one place in the build and return its evidence block (see pool_evidence).
+
+    T_initial is the metal temperature the bead is laid on there (K), usually the interpass temperature. A fine run takes
+    of the order of an hour, so this is for a few representative places, not every bead.
+    """
+    from .materials import get_material
+    from .meltpool import MeltPoolConfig, MeltPoolSim
+    mat = get_material(material) if isinstance(material, str) else material
+    from dataclasses import replace
+    cfg = config or MeltPoolConfig()
+    if T_initial is not None:
+        cfg = replace(cfg, T_initial=float(T_initial))             # the caller's config is left as it was
+    sim = MeltPoolSim(mat, process, cfg)
+    history = []
+    sim.run(t_end, callback=lambda s_: history.append((float(s_.t), float(s_.pool_dimensions()["length"]))),
+            callback_dt=t_end / samples, verbose=verbose)
+    return pool_evidence(sim, location, layer_height, bead_width, wall_thickness, history)
+
+
+def _pool_checks(pools, crit):
+    """One check per pool quantity; the worst place decides. A pool that reaches the side of its domain is not judged."""
+    rows = (("pool_penetration", "Smallest fusion depth below the surface the bead is laid on", lambda p: p["bead_mm"]["penetration"],
+             crit.min_pool_penetration_mm, "mm", False, "under-predicted: the model has no plasma jet"),
+            ("pool_dilution", "Largest dilution of the bead by remelted metal", lambda p: p["dilution"], crit.max_dilution, "fraction", True,
+             "follows the under-predicted penetration"),
+            ("pool_bead_width", "Largest difference between the resolved and the planned bead width", lambda p: p["bead_width_error"],
+             crit.max_bead_width_error, "fraction", True, "three steel beads: width 8 to 18 % too large"),
+            ("pool_bead_height", "Largest difference between the resolved bead height and the planned layer height", lambda p: p["bead_height_error"],
+             crit.max_bead_height_error, "fraction", True, "three steel beads: height 5 to 15 % too low"),
+            ("pool_width_to_wall", "Largest pool width as a share of the local wall thickness", lambda p: p["pool_width_to_wall"],
+             crit.max_pool_width_to_wall, "fraction", True, "pool on flat metal, not on the wall itself"),
+            ("pool_boiling_margin", "Smallest margin between the boiling point and the hottest metal", lambda p: p["boiling_margin_C"],
+             crit.min_boiling_margin_C, "C", False, "pool surface temperature not compared with measurements"),
+            ("pool_steadiness", "Largest change of pool length over the last fifth of a run", lambda p: p["pool_length_drift"],
+             crit.max_pool_length_drift, "fraction", True, "a pool still growing has not reached its final size"))
+    judged = [p for p in (pools or []) if not p.get("touches_domain")]
+    left_out = [p["location"] for p in (pools or []) if p.get("touches_domain")]
+    out = []
+    for cid, desc, get, limit, unit, larger_is_worse, conf in rows:
+        vals = [(get(p), p["location"]) for p in judged if get(p) is not None]
+        if vals:
+            value, where = (max if larger_is_worse else min)(vals, key=lambda v: v[0])
+            basis = f"resolved melt-pool run, worst of {len(vals)} at: {where}"
+        else:
+            value, basis = None, "resolved melt-pool run" + ("" if pools else ": none supplied")
+        if left_out:
+            basis += "; not judged because the pool reaches the side of its domain: " + ", ".join(left_out)
+        out.append(_check(cid, desc, value, limit, unit, basis, conf, larger_is_worse))
+    return out
+
+
 def build_record(plan, model, defect, material, outdir, criteria: AcceptanceCriteria | None = None, distortion: dict | None = None,
-                 part_id=None, operator=None, interpass_limit=None, files=(), rates=None) -> dict:
+                 part_id=None, operator=None, interpass_limit=None, files=(), rates=None, pools=None) -> dict:
     """Assemble, check and seal the record of a planned and simulated build. Writes record.json and report.html."""
     import openwaam
     crit = criteria or AcceptanceCriteria()
@@ -175,7 +281,8 @@ def build_record(plan, model, defect, material, outdir, criteria: AcceptanceCrit
                             regions_total=len(defect.regions), map_criteria=asdict(defect.criteria),
                             indicator_criteria=asdict(defect.report.criteria), indicators=defect.report.table()),
             distortion={k: v for k, v in (distortion or {}).items() if k != "result"} or None,
-            cost=_cost(plan, model, material, rates)),
+            cost=_cost(plan, model, material, rates),
+            melt_pool=[dict(p) for p in pools] if pools else None),
         model_status=dict(MODEL_STATUS),
         acceptance_criteria=asdict(crit),
     )
@@ -206,6 +313,7 @@ def build_record(plan, model, defect, material, outdir, criteria: AcceptanceCrit
         _check("build_time", "Build time including interpass waits", float(model.t - model.cfg.final_cooling), crit.max_build_time_s, "s",
                "part-scale thermal model", fair),
     ]
+    checks += _pool_checks(pools, crit)
     rec["checks"] = checks
     failed = [c["id"] for c in checks if c["result"] == "fail"]
     rec["verdict"] = "does not meet the stated limits" if failed else "meets the stated limits"
@@ -229,11 +337,12 @@ def build_record(plan, model, defect, material, outdir, criteria: AcceptanceCrit
 
 def certify_part(part, material="ER70S-6", process=None, outdir="out/certify", criteria: AcceptanceCriteria | None = None,
                  distortion: str | None = "isotropic", arm: str | None = "abb_irb2600", voxel=4e-3, interpass_temperature=473.15,
-                 part_id=None, operator=None, feature_power=None, verbose=True, clamp="bottom") -> dict:
+                 part_id=None, operator=None, feature_power=None, verbose=True, clamp="bottom", pools=None) -> dict:
     """Plan, simulate, map defects, estimate distortion, check against the limits, and write the sealed record.
 
     part        a solid from ``openwaam.solids`` or ``openwaam.parts`` (see ``VoxelSolid.from_stl``)
     distortion  a name from ``DISTORTION_SETTINGS`` ("wall", "block", "isotropic") or None to leave it out
+    pools       evidence blocks from ``simulate_pool`` or ``pool_evidence`` for a few places in the build, or None
     Returns the record (also written to outdir/record.json with report.html beside it).
     """
     from .defects import defect_map
@@ -258,7 +367,7 @@ def certify_part(part, material="ER70S-6", process=None, outdir="out/certify", c
         except Exception:                                    # a picture is not worth failing the record for
             pass
     rec = build_record(plan, model, dm, mat, outdir, criteria=criteria, distortion=dist, part_id=part_id, operator=operator,
-                       interpass_limit=interpass_temperature)
+                       interpass_limit=interpass_temperature, pools=pools)
     if verbose:
         print(f"record: {rec['verdict']}; failed: {rec['failed_checks'] or 'none'}; not evaluated: {rec['not_evaluated'] or 'none'}")
     return rec
@@ -355,6 +464,17 @@ def write_report(rec: dict, path, base=None):
     dist = rec["evidence"].get("distortion")
     dist_txt = (f"<p>Distortion estimate: {dist['max_displacement']*1e3:.2f} mm largest displacement, setting <b>{e(dist['setting'])}</b>. {e(dist['confidence'])}.</p>"
                 if dist else "<p>Distortion was not estimated.</p>")
+    pools = rec["evidence"].get("melt_pool")
+    pool_html = ""
+    if pools:
+        p_rows = "".join(
+            f"<tr><td>{e(q['location'])}</td><td class=n>{q['pool_mm']['length']:.1f} x {q['pool_mm']['width']:.1f} x {q['pool_mm']['depth']:.1f}</td>"
+            f"<td class=n>{q['bead_mm']['width']:.1f} x {q['bead_mm']['height']:.1f}</td><td class=n>{q['bead_mm']['penetration']:.2f}</td>"
+            f"<td class=n>{q['dilution']:.2f}</td><td class=n>{q['peak_temperature_C']:.0f}</td><td class=n>{q['boiling_margin_C']:.0f}</td>"
+            f"<td class=n>{num(q['pool_length_drift'])}</td><td class=s>{q['grid_mm']:.2f} mm grid, {q['time_s']:.2f} s from {q['initial_temperature_C']:.0f} C. {e(q['note'])}</td></tr>"
+            for q in pools)
+        pool_html = ("<h2>Melt pool</h2><table><tr><th>Place</th><th>Pool l x w x d (mm)</th><th>Bead w x h (mm)</th><th>Penetration (mm)</th>"
+                     "<th>Dilution</th><th>Hottest metal (C)</th><th>Margin to boiling (C)</th><th>Length drift</th><th>Run</th></tr>" + p_rows + "</table>")
     ab = rec.get("as_built")
     ab_html = ""
     if ab:
@@ -391,6 +511,7 @@ footer{{margin-top:36px;font-size:12px;color:#5b6672}}</style></head><body><main
 <table><tr><th>No.</th><th>Type</th><th>Cause</th><th>Volume (mm3)</th><th>Position x, y, z (mm)</th><th>Layers</th></tr>{reg_rows}</table>
 <p class="s">{e(rec['evidence']['defect_map']['summary']['note'])} {rec['evidence']['defect_map']['regions_total']} regions in all; the largest 15 are listed.</p>
 {dist_txt}
+{pool_html}
 {ab_html}
 <h2>Layers as planned</h2>
 <table><tr><th>Layer</th><th>Start (s)</th><th>Wait before it (s)</th><th>Temperature at arc start (C)</th></tr>{lay_rows}</table>

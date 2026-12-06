@@ -103,7 +103,7 @@ only". In a case file: `distortion: {setting: block}`.
 | Process | current, voltage, wire feed, travel speed, heat input, and the current this wire feed draws |
 | Plan | layers, bead length, build time, waits, robot reach and joint speed |
 | Layers | start time, wait and temperature at arc start, layer by layer |
-| Evidence | thermal summary, defect map summary and regions, distortion with its confidence |
+| Evidence | thermal summary, defect map summary and regions, distortion with its confidence, cost, melt-pool runs if supplied |
 | Model status | how far each model has been validated |
 | Checks | value, limit, pass / fail / not evaluated, basis and confidence |
 | Files and seal | SHA-256 of each file and of the record |
@@ -123,6 +123,39 @@ only". In a case file: `distortion: {setting: block}`.
 
 Limits can be given in a YAML file (`--criteria limits.yaml`) with the field names of
 `AcceptanceCriteria`.
+
+### Melt-pool checks
+
+The part-scale model sees the pool as a few voxels. A resolved pool run at one place in the build gives
+seven more checks. All are off until you set a limit, and each takes the worst of the places supplied.
+
+| Check | Limit in `AcceptanceCriteria` | What it guards against | Confidence |
+|---|---|---|---|
+| Penetration | `min_pool_penetration_mm` | lack of fusion with the layer below | under-predicted: no plasma jet in the model |
+| Dilution | `max_dilution` | too much remelted metal in the bead | follows the penetration |
+| Bead width | `max_bead_width_error` | a bead that differs from the planned one | three steel beads: 8 to 18 % too wide |
+| Bead height | `max_bead_height_error` | a layer that differs from the planned height | three steel beads: 5 to 15 % too low |
+| Pool width to wall | `max_pool_width_to_wall` | a pool that spills over a thin wall | pool on flat metal, not on the wall |
+| Margin to boiling | `min_boiling_margin_C` | vaporisation and element loss | surface temperature not compared with measurements |
+| Steadiness | `max_pool_length_drift` | a run stopped before the pool reached its size | none needed |
+
+```python
+from openwaam.certify import AcceptanceCriteria, certify_part, simulate_pool
+from openwaam.meltpool import MeltPoolConfig
+
+cfg = MeltPoolConfig(h=0.25e-3, lx=30e-3, ly=10e-3, lz=8e-3, substrate_thickness=3.6e-3, torch_x0=5e-3)
+hub = simulate_pool("Ti-6Al-4V", process, 2.0, location="hub, layer 14", config=cfg, T_initial=473.15,
+                    layer_height=plan.layer_height, bead_width=plan.step_over)
+rec = certify_part(part, material="Ti-6Al-4V", process=process, pools=[hub],
+                   criteria=AcceptanceCriteria(min_boiling_margin_C=200, max_bead_width_error=0.25))
+```
+
+`pool_evidence(sim, ...)` builds the same block from a `MeltPoolSim` you have already run. Three limits apply:
+
+- A pool run is one bead on flat metal at the starting temperature you give it. It does not see the part's shape.
+- A fine run takes about an hour, so use it for a few representative places (first layer, a thick section, a thin wall).
+- A pool that reaches the side of its domain is recorded but not judged, because the domain sets its size. Make the
+  domain at least a few millimetres wider than the pool.
 
 ### The seal
 
