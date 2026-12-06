@@ -64,7 +64,7 @@ scanned builds, and the marked share depends on the grid. On a 40 x 40 x 12 mm s
 |---|---|---|---|---|
 | 3.0 | 15 % | 8.0 % | 29 % | 29 % |
 | 2.0 | 15 % | 8.0 % | 26 % | 24 % |
-| 1.5 | 16 % | 8.8 % | 15 % | 15 % |
+| 1.5 | 16 % | 8.8 % | 15 % | 14.5 % |
 
 The table in versions before 0.13 (24 to 31 % lack of fusion, 0.6 to 16 % porosity) was made with
 earlier process defaults and is not reproduced by this script.

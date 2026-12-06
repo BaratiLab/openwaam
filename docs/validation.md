@@ -575,7 +575,7 @@ PIONEER radiographs. The numerical check is the marked share of a 40 x 40 x 12 m
 three grids, rerun for 0.13 (`examples/defect_grid/defect_grid_block.py`):
 - **Lack of fusion.** 15 to 16 % with the 0.12 rule; 8.0 to 8.8 % with fusion judged at the shared
   face. Nearly independent of the grid, but still more than sound practice produces.
-- **Porosity.** Almost all vaporisation: 29, 24 and 15 % at 3, 2 and 1.5 mm. Not converged.
+- **Porosity.** Almost all vaporisation: 29, 24 and 14.5 % at 3, 2 and 1.5 mm. Not converged.
 
 The map shows where the thermal history is least favourable; the marked share is not a defect
 fraction. The acceptance limits on it are therefore off by default.
