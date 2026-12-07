@@ -481,8 +481,8 @@ real path are not covered by a text check.
   `wetting` and `contact_angle`.
 - **Metal recycling.** Sub-grid wisps of metal that detach from the pool are
   removed and fed back in under the wire. This conserves volume exactly but
-  moves metal. In the 0.3 mm example run about 40 % of the fed volume passed
-  through this path at least once (`volume_recycled` in `report.json`), which
+  moves metal. In the 0.3 mm example run about 45 % of the fed volume passed
+  through this path at least once (46 % in a rerun with version 0.13) (`volume_recycled` in `report.json`), which
   is more than it should be. A geometric (PLIC) interface scheme with
   mass-consistent momentum transport is the proper fix and is the first item
   on the melt-pool roadmap.
