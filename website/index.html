@@ -59,6 +59,17 @@ code, pre { font-family: var(--mono); font-size: 0.86em; }
 .bar .mark span { color: var(--arc); }
 .bar .mark { display: flex; align-items: center; gap: 10px; }
 .bar .mark svg { flex: none; }
+.tuts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.tut { display: grid; grid-template-rows: auto 1fr; border: 1px solid var(--rule); background: var(--sheet); color: var(--ink); text-decoration: none; }
+.tut img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: left top; background: #fff; border-bottom: 1px solid var(--rule); }
+.tut div { padding: 14px 16px 16px; display: grid; gap: 6px; align-content: start; }
+.tut small { font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
+.tut strong { font-family: var(--display); font-size: 22px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.02em; line-height: 1.15; }
+.tut span { font-size: 15px; }
+.tut:hover { border-color: var(--arc); }
+.tut:hover strong { color: var(--arc); }
+@media (max-width: 980px) { .tuts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .tuts { grid-template-columns: minmax(0, 1fr); } }
 .films { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 .films video { display: block; width: 100%; height: auto; background: #000; border: 1px solid var(--rule); }
 @media (max-width: 760px) { .films { grid-template-columns: minmax(0, 1fr); } }
@@ -139,6 +150,7 @@ footer p { max-width: 78ch; }
     <a href="#part">Part</a>
     <a href="#robot">Robot</a>
     <a href="#coupling">Coupling</a>
+    <a href="#tutorials">Tutorials</a>
     <a href="#films">Films</a>
     <a href="#install">Install</a>
     <a href="#checked">What is checked</a>
@@ -278,6 +290,23 @@ footer p { max-width: 78ch; }
         <figure><img class="shot" src="img/cosim_meltpool.gif" width="1430" height="935" alt="Animated melt pool under a weaving torch driven by the simulated robot."><figcaption>The melt pool under the weaving torch, full bead width, 0.4 mm cells.</figcaption></figure>
       </div>
     </div>
+  </div>
+</section>
+
+<section class="scale" id="tutorials">
+  <div class="tick"><b>6</b> tutorials</div>
+  <div class="body">
+    <h2>Tutorials</h2>
+    <p>Six illustrated walk-throughs, each a script you can run as it is. Tutorials 2 to 5 follow one part, a flanged hub in steel, from a shape to a build record. Every picture is written by the script beside it.</p>
+    <div class="tuts">
+      <a class="tut" href="docs/tutorials/bead/"><img src="docs/images/tutorials/t1_meltpool.png" alt="Cut through a simulated weld bead showing the melt pool" loading="lazy"><div><small>1 &middot; 45 s</small><strong>Your first bead</strong><span>Run the melt-pool model for one bead and read its width, height and penetration.</span></div></a>
+      <a class="tut" href="docs/tutorials/plan/"><img src="docs/images/tutorials/t2_toolpath.png" alt="Bead paths of two layers of a flanged hub" loading="lazy"><div><small>2 &middot; 30 s</small><strong>From a shape to a robot program</strong><span>Slice a flanged hub into beads, check the arm can reach them, write RAPID and G-code.</span></div></a>
+      <a class="tut" href="docs/tutorials/thermal/"><img src="docs/images/tutorials/t3_interpass.png" alt="Bar chart of the wait before each layer" loading="lazy"><div><small>3 &middot; 2 min</small><strong>Simulate the build</strong><span>Temperatures through all 29 layers, and how long to wait before each one.</span></div></a>
+      <a class="tut" href="docs/tutorials/defects/"><img src="docs/images/tutorials/t4_risks.png" alt="Risk maps of lack of fusion and porosity on a section of the part" loading="lazy"><div><small>4 &middot; 3 min</small><strong>Defects and distortion</strong><span>Where lack of fusion or porosity may form, and how far the part bends on release.</span></div></a>
+      <a class="tut" href="docs/tutorials/certify/"><img src="docs/images/tutorials/t5_checks.png" alt="Table of checks with value, limit and result" loading="lazy"><div><small>5 &middot; 3 min</small><strong>A build record, and the cost</strong><span>Pass or fail against your own limits in a sealed record, with the cost by item.</span></div></a>
+      <a class="tut" href="docs/tutorials/ml/"><img src="docs/images/tutorials/t6_calibration.png" alt="Predicted against measured bead width before and after calibration" loading="lazy"><div><small>6 &middot; 5 s</small><strong>Bead size from data</strong><span>A bead estimate from 517 published beads, corrected with five of your own.</span></div></a>
+    </div>
+    <p><a href="docs/tutorials/">All tutorials</a> &middot; the scripts are in <a href="https://github.com/BaratiLab/openwaam/tree/main/examples/tutorials"><code>examples/tutorials/</code></a>.</p>
   </div>
 </section>
 

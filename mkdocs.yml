@@ -38,6 +38,14 @@ nav:
   - Install: install.md
   - Quick start: quickstart.md
   - Case files: cases.md
+  - Tutorials:
+      - Overview: tutorials/index.md
+      - 1. Your first bead: tutorials/bead.md
+      - 2. From a shape to a robot program: tutorials/plan.md
+      - 3. Simulate the build: tutorials/thermal.md
+      - 4. Defects and distortion: tutorials/defects.md
+      - 5. A build record, and the cost: tutorials/certify.md
+      - 6. Bead size from data: tutorials/ml.md
   - Worked example, an impeller: impeller.md
   - From a photo to defect maps: defects.md
   - Any part from images: generic.md
