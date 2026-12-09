@@ -328,3 +328,13 @@ The thermal history is the same for all.
     - the same rule on R_h;
     - the direction of the idle effect;
     - the Spearman correlation, within each wall, between predicted per-layer width factors and measured per-layer mean widths, over layers 10–42.
+
+(4) 2026-12-09 — D2 parsing rule. Written after the reveal from the file layout only: delimiter, header labels and row count. No value was read or computed before this commit.
+  - Layout: all four files are `;`-separated, with a header row of layer labels 5…42 and 151 rows for x = 0…150 mm.
+    - Labels top out at 42, so they are taken to be the wall-layer numbering (the 42 wall layers, base layers excluded). The preregistered window of layers 10–42 is therefore used unchanged.
+    - Central 100 mm = rows with 25 ≤ x ≤ 125 mm.
+    - Empty or non-numeric cells are ignored, and their count is reported.
+  - The idle2 `width.csv` has two columns labelled 42.
+    - The primary analysis uses the first, in file order.
+    - The second is reported as a sensitivity check.
+  - Height: the measured layer height at each x is (H[42] − H[10])/32. The wall value is its mean over the central rows. Every height file has a single column 42.
