@@ -114,10 +114,8 @@ def run(wall, variant, eff, hbase, voxel, out, save_fields=False, material=None,
                         final_cooling=0.0, probes=probes, interpass_temperature=None)
     mat = get_material(material or BASE["material"])
     if k_scale != 1.0:
-        import copy
-        mat = copy.deepcopy(mat)
-        mat.k_solid = mat.k_solid * k_scale
-        mat.k_liquid = mat.k_liquid * k_scale
+        import dataclasses
+        mat = dataclasses.replace(mat, k_solid=mat.k_solid * k_scale, k_liquid=mat.k_liquid * k_scale)
     t_first = float(tr.t[0])
     tr.t = tr.t - t_first
     m = ThermalModel(mat, proc, tr, BASE["bead_width"], lh, cfg)

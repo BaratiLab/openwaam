@@ -1,0 +1,8 @@
+{
+ "file": "predictions_m2_k0.8.csv",
+ "sha256": "433aa1ad106d7e52e61e4f7665f53aed8b9fc17989c440aa30dabbf551a9dc90",
+ "bead_area_mm2": 7.389025921243193,
+ "w_ref_mm": 5.361826542176936,
+ "T_ref_C": 306.8299,
+ "T_solidus_K": 1750.0
+}
