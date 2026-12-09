@@ -301,3 +301,30 @@ The thermal history is the same for all.
 (1) 2026-12-09 — Phase B result frozen (no change to any rule). The 64-point calibration on M1_60 (variant C, 2 mm; 40-point coarse grid + local refinement, exactly as in §2) gave the parameters in `pioneer_thermal/results/frozen_params.json` (sha256 8ac25041e17fe3be9aaf9bab3e0f00c9bbe943f8d63ab97c4b78e3d56fa72296): V mapping η 0.875, h_base 25 W/m²K (J 13.47 K); S mapping η 0.775, h_base 20 W/m²K (J 7.43 K). Neither near-optimal set triggered the non-identifiability flag. These values are frozen for phases C and D from this commit; no held-out M1 wall or M2 output had been simulated or evaluated when they were committed.
 
 (2) 2026-12-09 — Phase D predictions frozen before any reveal. The M2 runs (variant A, η 0.8, h_base 200, 2 mm, ER70S-6 proxy) and the frozen law produced `pioneer_thermal/results_m2/predictions_m2.csv` (sha256 acbabc792b515456e0fba8e6c4401053d2b3fcf5fe9a9562da580207ae95bf98) and the k×0.8 sensitivity `predictions_m2_k0.8.csv` (sha256 433aa1ad106d7e52e61e4f7665f53aed8b9fc17989c440aa30dabbf551a9dc90). One code fix was made before the sensitivity runs: `run_thermal.py` tried to assign conductivity to a frozen material dataclass, so the k×0.8 jobs crashed; it now builds a scaled copy with `dataclasses.replace`. The primary runs (k_scale 1) use no code from that branch and were not re-run. The M2 geometry was still sealed when these files were committed.
+
+(3) 2026-12-09 — Two decisions made before the M2 reveal, and a new phase D2.
+
+(a) ER110SG proxy confirmed. Phase D runs as frozen with the ER70S-6 table (T_solidus 1750 K). The k×0.8 sensitivity changed the strict predictions by ≤0.03 mm. That sensitivity is reported, but it does not count as a second primary test.
+
+(b) Schueller Richards et al. (Georgia Tech) is not used as a geometry test. Its layers are 6 overlapping beads, where layer height is set mainly by bead area over step-over. The single-bead law's mechanism (a wider bead gives a lower wall) does not apply cleanly to such layers. The travel speed, idle time, step-over, wire and height-measurement method are also unreported. The decision was made from the record metadata and from the IR input arrays (value ranges only). The height dictionaries were not opened.
+
+(c) Phase D2, Dellarre et al. (Grenoble; AlMg3Cr; CMT; idle 2 s vs 30 s). This is a different laboratory, alloy and process from PIONEER, and it is reference-width-free. Code: `pioneer_thermal/dellarre_d2.py`. The process inputs are taken from the companion paper's §2.2.1 and Table 1 (see the module docstring); none of that paper's result figures were read.
+  - Model: the frozen OpenWAAM defaults (η 0.8, h_base 200, h_conv 15, pool factor 3, 2 mm voxel). The PIONEER calibration is not used, because it belongs to a steel plate on its own fixture.
+    - Material: the Al-5356 table stands in for AlMg3Cr, with T_solidus 847 K from the table.
+    - The bead width deposited in the model comes from `BeadModel.from_process`, not from a measurement.
+  - Declared assumptions (unreported in the source):
+    - Arc power is unreported. Predictions are made at P ∈ {1.0, 1.4, 1.8} kW gross, with the side beads and base layers scaled by WFS.
+    - Idle between the side beads and base layers is 2 s. Ambient is 20 °C.
+  - Prediction: for each P, the mean model landing temperature over wall layers 10–42 (central 100 mm) gives T2 and T30. These give the predicted width ratio R_w = w(idle2)/w(idle30) = √((Ts−T30)/(Ts−T2)), and the layer-height ratio R_h = 1/R_w (same bead area).
+    - If T2 or T30 ≥ Ts, the law is outside its domain and counts as a fail at that P.
+    - R_w and R_h are committed (`results_d2/predictions_d2.csv` and its sha256) before `datasets/_scripts/dellarre_reveal_holdout.py` may run. That script refuses unless both files are committed and clean.
+  - Measurement and scoring. Units cancel in both ratios.
+    - The measured width of a wall is the mean of width.csv over wall layers 10–42 and the central 100 mm of x.
+    - The measured layer height is the mean over the central 100 mm of [height after layer 42 − height after layer 10]/32.
+    - If the files' layer numbering includes the 2 base layers, or covers fewer layers, the window keeps the same wall layers or is clipped to the last available layer. The parsing is written down in an amendment before any ratio is computed.
+    - The baseline is a temperature-independent model (R = 1).
+  - Primary criterion (width): the law passes if |R_w,pred − R_w,meas| ≤ 0.5·|1 − R_w,meas| at all three powers. It is partial if this holds at one or two powers, and fails if it holds at none. If |1 − R_w,meas| < 0.02 (no measurable idle effect), the test is reported as uninformative.
+  - Secondary (reported, not gated):
+    - the same rule on R_h;
+    - the direction of the idle effect;
+    - the Spearman correlation, within each wall, between predicted per-layer width factors and measured per-layer mean widths, over layers 10–42.
