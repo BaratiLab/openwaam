@@ -431,3 +431,8 @@ The thermal history is the same for all.
   - The analysis recomputes the balance from the stored volumes as (2·(final − initial) − fed)/fed.
   - The recycling percentage needs no correction: the solver's recycled and fed volumes both refer to the half domain. Its own counter agrees with the solver's `volume_recycled` to all printed digits on bead 1 and bead 2 (0.4 mm).
   - The script is left unchanged so that every phase E run is produced by the same code.
+
+(12) 2026-12-09 — Correction to (11). Amendment (11) wrongly said the recycling percentage needs no correction.
+  - `bead_grid.py` takes the fed volume as `Process.volume_rate` × t, which is the full bead, while the solver's `volume_recycled` refers to the half domain.
+  - The analysis therefore reports recycled % of fed = 2·recycled/fed, with the same symmetry factor as the volume balance.
+  - The counter-versus-solver agreement stated in (11) is unaffected: both are half-domain volumes.
