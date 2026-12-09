@@ -338,3 +338,12 @@ The thermal history is the same for all.
     - The primary analysis uses the first, in file order.
     - The second is reported as a sensitivity check.
   - Height: the measured layer height at each x is (H[42] − H[10])/32. The wall value is its mean over the central rows. Every height file has a single column 42.
+
+(5) 2026-12-09 — D2 scored (`pioneer_thermal/results_d2/evaluation_d2.json`). This is a record, not a rule change.
+  - Primary width verdict: FAIL.
+    - Measured ratios: R_w = 1.186 and R_h = 0.804, so the 2 s wall is wider and lower, which is the predicted direction.
+    - The law is in its domain only at 1.0 kW. There it predicts R_w = 1.64, beyond the ±50 % tolerance.
+    - At 1.4 and 1.8 kW the model's landing temperature on the 2 s wall exceeds the Al-5356 solidus (847 K).
+  - The secondary height rule also fails.
+  - The second "42" column of the idle2 width.csv is empty (151 empty cells). The sensitivity analysis therefore reduces to layers 10–41 and gives the same verdict.
+  - Within-wall Spearman ρ at 1.0 kW is 0.98–1.00. Both series rise monotonically with layer, so ρ mainly reflects a shared trend and is not evidence for the law.
