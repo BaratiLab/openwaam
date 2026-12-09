@@ -347,3 +347,12 @@ The thermal history is the same for all.
   - The secondary height rule also fails.
   - The second "42" column of the idle2 width.csv is empty (151 empty cells). The sensitivity analysis therefore reduces to layers 10–41 and gives the same verdict.
   - Within-wall Spearman ρ at 1.0 kW is 0.98–1.00. Both series rise monotonically with layer, so ρ mainly reflects a shared trend and is not evidence for the law.
+
+(6) 2026-12-09 — Phase C grid check completed (1 mm repeats, M1_30 and M1_240, both mappings, A–D). This is a record, not a rule change.
+  - J changes between 2 mm and 1 mm by 0–3.3 K. MAE_pre and RMSE_cool rise at 1 mm because the parameters were calibrated at 2 mm.
+  - The decision "replay is not materially beneficial" holds on both grids: no wall reaches the 5 K improvement on either grid.
+  - The ordering of variants is grid-dependent on M1_30:
+    - at 2 mm, B and C beat A and D is worst;
+    - at 1 mm, A beats B and C and D is best.
+    The variant differences on M1_30 (≤4 K) are therefore within numerical uncertainty and must not be interpreted.
+  - On M1_240 the ordering (D < A < B < C) is the same on both grids.
