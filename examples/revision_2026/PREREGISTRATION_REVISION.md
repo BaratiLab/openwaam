@@ -1,0 +1,301 @@
+# Revision 2026: preregistration of the PIONEER thermal, timing and layer-height analyses
+
+Written 2026-12-09, before any of the analyses below compared a revised prediction with a held-out measurement. Plan: `plan/make_better_plan_dec8_2026.md`, phases A–I.
+
+This file, the scripts it names, and the processed inputs in `pioneer_thermal/data_v2/` are frozen by the git commit that adds this file. Any later change is recorded in §8 (amendment log) in a separate commit that is made before the affected runs are evaluated.
+
+- **Code base:** OpenWAAM 0.14.0, parent commit `58038dd`.
+- **Environment:** Python 3.11.14, NumPy 2.4.6, Numba 0.68.1.
+- **Hardware:** AMD Ryzen Threadripper PRO 5975WX (32 cores / 64 threads), 503 GB RAM.
+
+## 0. What had been seen before this was written (disclosure)
+
+### M1 (ER70S-6)
+
+**Thermocouple data seen in earlier work (v1, `examples/validation_pioneer_timing`, 2026-12-05):**
+- M1_30, M1_60 and M1_240 TC3 traces were compared with earlier model runs.
+- There was a post-hoc (η, h_base) fit on M1_60, which selected η = 0.9 and h_base = 30.
+- Those three walls are therefore **not naive**.
+
+**M1_0, M1_90 and M1_120:**
+- Their thermocouple traces have not been compared with any model in earlier work or in this revision.
+- v1 excluded them because its arc detection failed (see §1).
+- In this revision, only the count of 1 s bins that contain a raw sample was read.
+
+**Layer heights:** all six M1 layer heights were seen when the temperature-dependent width law was developed. M1 is development data for that law.
+
+**M1_60 smoke test (2026-12-09):**
+- One run of M1_60 (variant C, η = 0.8, h_base = 30) was scored with `metrics.py` while the code was being tested.
+- Scores: J = 23.4 at V and 12.9 at S.
+- M1_60 is the calibration wall, so this does not touch held-out data.
+
+### M2 (ER110SG)
+
+**Inputs used:** process plans (AML), monitoring timing, thermocouple health and the first-bin initial temperature.
+
+**Geometry:**
+- No M2 geometry or metrology value has been read in this revision.
+- The M2 metrology STLs and macrographs are sealed in `datasets/pioneer_waam/holdout_sealed_m2/SEAL_MANIFEST.json` (sha256 `84f4dfef…5d95`) by CRC-32.
+
+**Pre-existing exposure:**
+- The manual-measurement workbook `5. METROLOGY/WALLSpecimensMeasurements.xlsx` was extracted to disk in earlier work. Its M2 rows are therefore physically readable.
+- Earlier scripts read only its `M1_*` rows.
+- Its sha256 is pinned in the seal manifest. The reveal script refuses to run if it differs.
+
+## 1. Data preparation (phase A)
+
+`pioneer_thermal/prep_pioneer_v2.py` replaces v1 for this revision. v1 is kept unchanged.
+
+### Arc-on rule
+
+**Why v1 failed on three walls:**
+- On M1_0, M1_90 and M1_120 the logger holds the last electrical value while the arc is off, and the current never falls to zero.
+- v1's rule (I > 20 A) therefore found 27 merged "layers".
+- The v1 statement that these walls have mid-build recording gaps is wrong. The 116 s and 179 s logging pauses occur at t ≈ 5853 s and 7054 s, after the build ends (3513 s and 4455 s) and after the 1200 s evaluation window.
+
+**The v2 rule:** an arc is on during a run with 8 < TCP_SPEED < 12 mm/s lasting more than 10 s, with live current (at least 3 distinct values).
+
+**Results:**
+- All six walls give 32 layers with 18.4–18.5 s arcs.
+- Gaps are 4.0, 34.0, 64.0, 94.0, 124.3 and 244.3 s.
+- No logging pause > 5 s occurs inside any evaluation window.
+- On M1_30, M1_60 and M1_240 the arc times agree with v1 within 0.16 s (on) and 0.19 s (off).
+
+### Thermocouples
+
+- No interpolation: each 1 s bin holds the mean of the raw samples in it, or NaN if there are none.
+- Bins with a sample: 3986/3992, 6112/6140, 5575/5585, 5855/5969, 7056/7233 and 9640/9640 (M1_0 … M1_240).
+
+### Processed-file sha256
+
+The sha256 of all 18 files is in `pioneer_thermal/data_v2/SHA256SUMS`, which this commit freezes.
+
+### Thermocouple mappings (both recorded as probes in every run)
+
+**V, the provider FE virtual probe `probe_T_basePlate_T3`:**
+- x = mid-length, y = 10 mm, z = −10 mm.
+- Reproduces the provider's M1_30 probe history with RMS 0.000 K.
+
+**S, the Tannous et al. (2026) surface position:**
+- x = mid-length, y = 5 mm (M1) or 7.5 mm (M2).
+- z = 0⁻: the top substrate cell, because a point at z = 0 falls in the first deposit row.
+- The probe reads the cell that contains the point. At 2 mm the resolved centres are V (92.2, 10.0, −10.2) mm and S (92.2, 6.0, −0.8) mm.
+
+**Not documented and not claimed:**
+- Neither mapping is claimed to be the true one.
+- The longitudinal position and the TC1–3 channel identity are undocumented.
+- TC3 is scored. TC1 and TC2 are not.
+
+**Probe offsets recorded for sensitivity:**
+- V: y ± 2 mm, x ± 10 mm, z ± 2 mm.
+- S: y ± 2 mm, x ± 10 mm.
+
+## 2. Phase B: calibration on M1_60 only
+
+**Model:**
+- `run_thermal.py` BASE: CAD geometry 185 × 5 × 50 mm, layer height = CAD height / layer count.
+- Built-in ER70S-6, h_conv = 15, pool conductivity factor 3.
+- Initial temperature: mean of the first 20 raw TC1–3 samples.
+- Process plan: 131 A, 13.4 V, 4 m/min, 10 mm/s.
+
+**Calibration run:** M1_60, timing C, 2 mm voxels.
+
+**Coarse grid:**
+- η ∈ {0.50, 0.60, 0.70, 0.80, 0.90}.
+- h_base ∈ {10, 20, 30, 50, 75, 100, 150, 200} W m⁻² K⁻¹.
+- 40 runs, each scored at both V and S.
+
+**Objective:**
+- J = (MAE_peak + MAE_pre + RMSE_cool) / σ, with σ = 2.2 K for every term (the class-2 type-K tolerance; channel 4's 1372 °C open-circuit reading identifies type K).
+- The weights are equal.
+- Definitions are in `metrics.py`.
+
+**Local refinement:**
+- Take the three best coarse pairs for each mapping.
+- Around each, evaluate the 3 × 3 neighbourhood η ± 0.025, h ± Δh, with Δh = 5 (h ≤ 30), 10 (30 < h ≤ 100) or 25 (h > 100).
+- Keep 0.45 ≤ η ≤ 0.95 and h ≥ 5.
+- Duplicates are removed (`campaign.py local`).
+
+**Selection:**
+- For each mapping, choose the argmin of J over every evaluated point.
+- The result is written to `results/frozen_params.json` and committed before any held-out run.
+
+**Identifiability (gate B):**
+- Report the near-optimal set J ≤ 1.10 J_min and plot J(η, h).
+- Non-identifiability is called *pathological* if the near-optimal set spans the whole coarse η range (0.50 to 0.90).
+- In that case the argmin is still frozen, but the gate is reported as failed and the thermal conclusions are stated as conditional on the compensating pair.
+
+## 3. Phase C: held-out timing study
+
+**Held-out walls:** M1_0, M1_30, M1_90, M1_120 and M1_240, every variant A/B/C/D.
+- Each mapping uses its own frozen (η, h_base).
+- If V and S freeze the same pair, one run serves both.
+
+**Grids:**
+- 2 mm is primary (the calibration grid).
+- 1 mm repeats of all four variants on M1_30 and M1_240 serve as the grid check.
+
+**Metrics (`metrics.py`, frozen):**
+
+*Per-layer windows:* each series uses its own layer times.
+- Peak of layer k: maximum over [start_k, start_{k+1}). The last layer uses [start_K, end_K + 120 s).
+- Pre-layer for k = 2…K: mean over [start_k − 3 s, start_k), measured bins only.
+
+*Cooling:* time since each series' own last arc-off, (0, 1200] s.
+
+*Whole record:* on the first-strike clock over [0, measured build end + 1200 s]. Reported quantities:
+- MAE
+- bias
+- bias-removed RMSE
+- maximum absolute error
+- cooling time constant (log-linear fit from 60 s onward)
+
+**Statistics:**
+- Paired per-layer differences of absolute error for A−B, B−C, A−C and C−D.
+- 95% percentile bootstrap over layers: 2000 resamples, seed 0.
+- No time-sample bootstrap is used as an effective sample size.
+
+**Decision rules (per mapping, held-out walls, 2 mm):**
+1. *Full trajectory replay is materially beneficial* only if C reduces MAE_peak or MAE_pre relative to A by **≥ 5 K and ≥ 20 %** on **≥ 2** held-out walls.
+2. *B and C are equivalent* on a wall if |MAE_B − MAE_C| < **2 K** for both MAE_peak and MAE_pre. The count of equivalent walls is reported.
+3. Interpretation:
+   - The timing hierarchy *survives the sensor mapping* if rules 1 and 2 give the same verdict at V and at S.
+   - Otherwise the result is that sensor position and fixture calibration dominate the apparent value of robot replay.
+
+D (measured power) is reported as a separate, non-timing effect.
+
+## 4. Phase D: M2 frozen layer-height transfer (`pioneer_thermal/m2_layer_height.py`)
+
+**Observable:**
+- The average layer height in the providers' manual-measurement workbook (wall height / layers). This is the same observable the M1 law was developed on.
+- No STL-based height is used in this revision.
+
+**M2 thermal model:** the same frozen-default settings that produced the M1 landing temperatures.
+- η = 0.8, h_base = 200, nominal timing A, 2 mm.
+- Process plan: 137 A, 14.1 V, 4 m/min, 1.2 mm, 10 mm/s.
+- 27 layers, CAD height / 27.
+- Initial temperature: mean of TC1–3 in the first 1 s bin.
+
+**M2_90:**
+- It has no AML file.
+- Its process is taken to be identical to the five sibling AMLs, which are identical except for the dwell.
+- This is an assumption. Results are also reported without M2_90.
+
+**ER110SG thermophysical properties: declared proxy.**
+- OpenWAAM ships no ER110SG table.
+- The PIONEER material files give chemistry and mechanical properties only (Union X 85, Mn4Ni1.5CrMo).
+- The built-in ER70S-6 table, including T_solidus = 1750 K, is used unchanged as a proxy.
+- Pre-specified sensitivity: all conductivities × 0.8 (tag `_k0.8`), to reflect the lower conductivity of Ni–Cr–Mo low-alloy steels. It is reported but does not decide success.
+
+**Landing temperature:**
+- Extracted by the unchanged M1 function `layer_height.landing`: central 100 mm, layers 2…n, mean over the wall.
+- Check: the revision runner reproduces the M1_60 value used by the law (306.830 °C) exactly.
+
+**Models:**
+
+| Model | Uses temperature | Fitted to M2 |
+|---|---|---|
+| const_default | no | no |
+| const_cad | no | no |
+| Tlaw_strict | yes | no |
+| Tlaw_1pt | yes | M2_60 only |
+
+- **const_default:** `layer_height_wall()` with the bead's own width (v0.12 default).
+- **const_cad:** the CAD width, 5 mm.
+- **Tlaw_strict:**
+  - w_ref = 5.361826542 mm, held at T_ref = 306.830 °C.
+  - Width scaled by √((Ts − T_ref)/(Ts − T)).
+  - Exponent ½, Ts = 1750 K.
+- **Tlaw_1pt:** w_ref and T_ref are re-anchored on M2_60's measured layer height and model landing temperature, then scored on the other five walls.
+
+**Order:**
+1. Run `campaign.py m2`.
+2. Run `m2_layer_height.py predict`, which writes `results_m2/predictions_m2.csv` and its sha256.
+3. Commit the predictions.
+4. Run `datasets/_scripts/pioneer_m2_reveal_holdout.py --prereg <this file>`. It checks that this file is committed and clean, and re-verifies every sealed CRC and the workbook sha256.
+5. Run `m2_layer_height.py evaluate`. It checks the prediction hash.
+
+**Success criteria:**
+- **Strict:** |error| below const_default on **≥ 5 of 6** walls (4 of 5 if a wall's measurement is missing) **and** a pooled MAE reduction of **≥ 25 %**.
+- **One-point:** a pooled held-out (5-wall) MAE reduction of **≥ 50 %** versus const_default.
+
+**Interpretation (from the plan):**
+- If the strict test fails but the one-point test succeeds, claim transfer of the functional dependence, not of the absolute width.
+- If both fail, report that the M1 relationship does not transfer.
+
+**Pre-specified secondary analysis (after phase B):**
+- Recompute T_ref on M1_60 with each mapping's frozen (η, h_base).
+- Refit w_ref on M1_60's measured layer height (M1 data only).
+- Recompute the M2 landing temperatures with the same parameters and predict again.
+- This is reported as a sensitivity, not as the primary test.
+
+## 5. Phases E–H: prospective criteria (implementation details are added by amendment before each phase runs)
+
+### Phase E: melt-pool grid and recycling study
+
+**Runs:**
+- The three Elsokaty beads with current defaults at Δx = 0.400, 0.300 and 0.225 mm.
+- Benchmark one 0.225 mm run first.
+
+**Reported quantities:**
+- width, height, penetration and section area
+- percentage of fed volume recycled at least once
+- number and total volume of recycled fragments
+- maximum liquid velocity
+- metal-volume balance
+
+**GCI:** applied to width and height only where the sequence is monotonic. Otherwise the raw sequence is shown.
+
+**Recycling ablation:** none versus current, at the medium and fine grids.
+
+**Criterion:** absolute bead width and height are presented as quantitatively validated only if the medium-to-fine change is **< 5 %** and smaller than the quoted experimental uncertainty.
+
+### Phase F: arm/current/controller factorial
+
+**Cases:** R0–R4 at 0.4 mm, plus R5/R6 optional. R0 and R4 are repeated at 0.3 and 0.225 mm.
+
+**Criterion:** a geometry difference is called physically meaningful only if |coupled − reference| exceeds the numerical uncertainty from phase E or from the R0/R4 grid repeats.
+
+### Phase G: Ding/NAFEMS mechanical boundary-condition ablation
+
+**Boundary conditions:**
+- whole underside
+- discrete clamps
+- corners only
+- release after the build
+
+The thermal history is the same for all.
+
+**Rule:** if no realistic boundary condition improves bow and stress agreement, mechanics is reported as screening-level only.
+
+### Phase H: impeller thermal robustness
+
+**Matrix:**
+- Alloys: 316L, Ti-6Al-4V and IN718.
+- Power multiplier: 0.85, 1.00 or 1.15.
+- h_fixture: 30, 100 or 200.
+- 2.5 mm grid, plus one 2.0 mm check.
+- Interpass threshold 200 °C.
+
+**Criterion:** the ordering t_wait(718) > t_wait(Ti) > t_wait(316L) is called robust only if it holds in **≥ 8 of 9** uncertainty combinations.
+
+## 6. Leakage controls
+
+- **Inputs and targets are separated.** M2 geometry stays sealed until step 4 of §4, and the reveal is gated on this commit. Predictions are committed before the reveal.
+- **Independent datasets are not used for calibration.** The datasets acquired 2026-12-09 (GT, CMU, Dellarre, SRP, Stolt and others) are not used in phases B–D.
+- **Selections are committed before the runs that depend on them.** Each frozen-parameter file and each amendment is committed before the runs that depend on it.
+
+## 7. Result-status labels used in the paper
+
+| Item | Status |
+|---|---|
+| M1_60 runs | `calibration` |
+| M1_0, M1_90, M1_120 | `held-out` |
+| M1_30, M1_240 | `held-out (previously seen)`, reported separately as well as pooled |
+| M2 strict test | `held-out` |
+| M2 one-point test | `held-out` (M2_60 is `calibration`) |
+| Probe offsets, conductivity × 0.8, 1 mm repeats | `sensitivity` |
+
+## 8. Amendment log
+
+(none yet)
