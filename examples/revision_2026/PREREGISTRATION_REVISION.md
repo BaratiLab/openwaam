@@ -436,3 +436,11 @@ The thermal history is the same for all.
   - `bead_grid.py` takes the fed volume as `Process.volume_rate` × t, which is the full bead, while the solver's `volume_recycled` refers to the half domain.
   - The analysis therefore reports recycled % of fed = 2·recycled/fed, with the same symmetry factor as the volume balance.
   - The counter-versus-solver agreement stated in (11) is unaffected: both are half-domain volumes.
+
+(13) 2026-12-09 — Phase G parsing, written after the G runs finished but before any G metric was computed. Only the sheet layouts were read.
+  - Plate stress, correcting (9): in "Residual stress in substrate", "Position" is the lateral coordinate y (−8…8 mm) along a line 2 mm below the plate top. It is not depth; the manuscript itself quotes these values as stresses "2 mm under the bead".
+    - Model counterpart: `sx_plate_2mm_released_MPa` against `y_mm` from `ding_blind.run`, unchanged. This is the element row whose centre is 3 mm below the top on the 2 mm mesh, the same definition as the manuscript.
+    - It is interpolated linearly to the measured y and compared with σx of samples S1, S2 and S3 (1, 2 and 3 layers).
+  - Wall stress: "Residual stress in wall", σx against height z (1.5…37.5 mm) for the 20-layer sample, compared with the model's mid-length wall profile.
+  - Bow: "Distortion", first block (x = 0…500 mm; Measurement 1 and 2). Bow = mean over the two measurements of (max − min). The second, shorter block (x ≥ 249.9 mm) is not used.
+  - The rule in (9) is otherwise unchanged.
