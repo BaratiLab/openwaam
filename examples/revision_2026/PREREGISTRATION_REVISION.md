@@ -298,4 +298,4 @@ The thermal history is the same for all.
 
 ## 8. Amendment log
 
-(none yet)
+(1) 2026-12-09 — Phase B result frozen (no change to any rule). The 64-point calibration on M1_60 (variant C, 2 mm; 40-point coarse grid + local refinement, exactly as in §2) gave the parameters in `pioneer_thermal/results/frozen_params.json` (sha256 8ac25041e17fe3be9aaf9bab3e0f00c9bbe943f8d63ab97c4b78e3d56fa72296): V mapping η 0.875, h_base 25 W/m²K (J 13.47 K); S mapping η 0.775, h_base 20 W/m²K (J 7.43 K). Neither near-optimal set triggered the non-identifiability flag. These values are frozen for phases C and D from this commit; no held-out M1 wall or M2 output had been simulated or evaluated when they were committed.
