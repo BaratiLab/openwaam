@@ -464,3 +464,13 @@ The thermal history is the same for all.
       - IN718 has the longest total wait in 9 of 9 combinations;
       - Ti-6Al-4V and 316L swap order depending on h_base;
       - h_base changes total wait about fourfold (30 → 200 W/m²K), more than the alloy does.
+
+(15) 2026-12-09 — The two pre-specified sensitivities (`pioneer_thermal/sensitivity.py`). Neither decides a primary outcome.
+  - Probe offsets (phase C, 2 mm): the preregistered decisions are unchanged at every recorded offset.
+    - At no offset is replay materially beneficial: at most 1 wall meets the rule (S_y−2), against ≥2 needed.
+    - B and C are equivalent at every offset.
+    - Mean J moves by up to ±6 K for y ± 2 mm and by ≤0.3 K for x ± 10 mm and z ± 2 mm.
+  - M2 with each mapping's frozen (η, h_base):
+    - T_ref on M1_60 becomes 371.6 °C (V) and 343.3 °C (S); w_ref is unchanged.
+    - MAE is 0.151 mm (V) and 0.146 mm (S), against 0.151 mm for the primary prediction. Each beats the constant default on 5 of 6 walls.
+    - The strict-transfer error is therefore set by the reference width, not by the thermal parameters.
