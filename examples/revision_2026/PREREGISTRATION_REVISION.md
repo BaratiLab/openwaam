@@ -356,3 +356,18 @@ The thermal history is the same for all.
     - at 1 mm, A beats B and C and D is best.
     The variant differences on M1_30 (≤4 K) are therefore within numerical uncertainty and must not be interpreted.
   - On M1_240 the ordering (D < A < B < C) is the same on both grids.
+
+(7) 2026-12-09 — Phase E implementation, committed before any phase E run.
+  - Code: `meltpool_grid/bead_grid.py`.
+    - Setup and frozen-section measurement are copied from `validation_beads/bead_run.py`: current defaults, neutral wetting, contact angle 90°, 1.2 mm wire, η 0.8.
+    - Run matrix: grids Δx = 0.400, 0.300 and 0.225 mm (r = 4/3). Recycling is on everywhere, and off at 0.300 and 0.225 mm.
+    - One 0.225 mm run (bead 1, recycling on) is the timing benchmark.
+  - Recycling instrumentation:
+    - In the script's process only, `kernels.remove_flotsam` is replaced by a copy with the identical rule that also counts cleared cells. OpenWAAM source is unchanged.
+    - Reported: cumulative recycled volume as % of fed volume (this counts metal recycled more than once again each time, so it is an upper bound on "recycled at least once"), the number of calls that cleared anything, and the cells cleared.
+    - A count of connected fragments is not attempted: it would need a labelling pass every step.
+    - Agreement between the counter's volume and the solver's own `volume_recycled` is checked in every run.
+  - Volume balance: (final − initial metal volume − fed volume)/fed volume, with fed volume = `Process.volume_rate` × simulated time.
+  - A run that diverges, or with recycling off, is recorded as a result and not re-tuned.
+  - Experimental uncertainty for the criterion: width ±0.5 mm and height ±0.2 mm, as quoted in the manuscript from Elsokaty et al.
+  - GCI: computed on the three recycling-on grids only where the sequence is monotonic, with safety factor Fs = 1.25.
