@@ -425,3 +425,9 @@ The thermal history is the same for all.
     - U = max of three things: |R0(0.3) − R0(0.225)|, |R4(0.3) − R4(0.225)|, and the largest phase-E medium-to-fine change (recycling on, any bead), each taken per quantity (width, height, penetration).
     - A difference Rk − R0 is called physically meaningful only if |Rk − R0| > U for that quantity.
     - R4 − R0 is evaluated at every grid. R1–R3 are evaluated at 0.4 mm only.
+
+(11) 2026-12-09 — Phase E bookkeeping correction. This changes no rule and no run.
+  - The bead runs use y-symmetry (half the bead in the domain), so `volume_balance_error_pct` as written by `bead_grid.py` (−50.00 % on the first runs) compares half the deposit with the whole fed volume.
+  - The analysis recomputes the balance from the stored volumes as (2·(final − initial) − fed)/fed.
+  - The recycling percentage needs no correction: the solver's recycled and fed volumes both refer to the half domain. Its own counter agrees with the solver's `volume_recycled` to all printed digits on bead 1 and bead 2 (0.4 mm).
+  - The script is left unchanged so that every phase E run is produced by the same code.
