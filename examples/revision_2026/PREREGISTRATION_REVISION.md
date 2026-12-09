@@ -474,3 +474,7 @@ The thermal history is the same for all.
     - T_ref on M1_60 becomes 371.6 °C (V) and 343.3 °C (S); w_ref is unchanged.
     - MAE is 0.151 mm (V) and 0.146 mm (S), against 0.151 mm for the primary prediction. Each beats the constant default on 5 of 6 walls.
     - The strict-transfer error is therefore set by the reference width, not by the thermal parameters.
+
+(16) 2026-12-09 — Unit correction to amendments (1), (6) and (15). This changes no rule or result.
+  - J is dimensionless: J = (MAE_peak + MAE_pre + RMSE_cool)/2.2 K (`metrics.SIGMA_K`). Where those amendments give J "in K" (13.47 K, 7.43 K, "0–3.3 K", "±6 K"), the numbers are J in units of the 2.2 K tolerance.
+  - The decision rules use MAE_peak and MAE_pre in kelvin, and are unaffected.
