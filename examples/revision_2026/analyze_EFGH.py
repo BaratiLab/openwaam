@@ -41,7 +41,8 @@ def phase_E():
                      medium_to_fine_abs=ch, medium_to_fine_pct=100 * ch / abs(f1), exp_unc=unc,
                      criterion_met=bool(100 * ch / abs(f1) < 5 and ch < unc), monotonic=mono,
                      penetration_fine=runs[(b, 0.225, "on")]["penetration_mm"])
-            if mono:
+            g["convergent"] = bool(mono and ratio > 1)       # monotonic and shrinking changes: p > 0
+            if g["convergent"]:
                 p = np.log(ratio) / np.log(r_)
                 g.update(order_p=float(p), f_ext=float(f1 + (f1 - f2) / (r_ ** p - 1)),
                          GCI_fine_pct=float(100 * 1.25 * abs((f1 - f2) / f1) / (r_ ** p - 1)))

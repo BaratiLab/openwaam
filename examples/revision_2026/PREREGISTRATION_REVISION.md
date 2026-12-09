@@ -444,3 +444,23 @@ The thermal history is the same for all.
   - Wall stress: "Residual stress in wall", σx against height z (1.5…37.5 mm) for the 20-layer sample, compared with the model's mid-length wall profile.
   - Bow: "Distortion", first block (x = 0…500 mm; Measurement 1 and 2). Bow = mean over the two measurements of (max − min). The second, shorter block (x ≥ 249.9 mm) is not used.
   - The rule in (9) is otherwise unchanged.
+
+(14) 2026-12-09 — Phases E–H scored with `analyze_EFGH.py`; results are in `results_EFGH/`.
+  - Reporting fix: GCI is computed only for sequences that are monotonic and convergent ((f3−f2)/(f2−f1) > 1). The first version also applied it to monotonic diverging sequences, which gives a negative "GCI". No criterion is affected.
+  - E:
+    - The medium-to-fine change in width and height is below 5 % and below the experimental uncertainty for all three beads, so the preregistered criterion is MET. The largest changes are 0.08 mm width (1.3 %) and 0.11 mm height (4.8 %).
+    - Only bead 1's width converges (p ≈ 3.1, GCI 1.1 %). The other sequences are non-monotonic or monotonic-divergent, so their raw sequences are reported.
+    - Recycling does not converge. Cumulative recycled volume as a share of fed volume roughly doubles with each refinement: about 24–39 % at 0.4 mm, 52–77 % at 0.3 mm and 97–156 % at 0.225 mm. Above 100 % means the metal was recycled more than once on average.
+    - Without recycling the runs are stable and conserve volume, but the measured width grows by 1.5–6.3 mm and penetration roughly doubles.
+    - The bead geometry is therefore grid-stable only together with the fragment treatment, and is dominated by it. Absolute width and height are reported as converged under the current recycling scheme, with this dependence stated.
+  - F: no Rk − R0 difference in width, height or penetration exceeds U (U = 0.25, 0.15 and 0.13 mm), at any grid.
+    - The height controller (R2, R4) moves the mean CTWD from 16.2 to 15.3 mm and doubles the current SD, to about 1.3–1.4 A.
+    - The flexible arm adds 0.06 mm RMS lateral tip error.
+    - Conclusion: the loop materially corrects CTWD but has no resolvable effect on bead geometry under this condition.
+  - G: neither six clamps nor corners improves agreement. Bow error falls by 3 % and 6 % (25 % required); the pooled stress RMSE changes by −9 % and +20 %. Mechanics is reported as SCREENING-LEVEL ONLY.
+  - H: the ordering t_wait(IN718) > t_wait(Ti) > t_wait(316L) holds in 2 of 9 combinations, so it is NOT ROBUST.
+    - The 2.0 mm check changes total wait by ≤ 0.33 %.
+    - Not preregistered, descriptive only:
+      - IN718 has the longest total wait in 9 of 9 combinations;
+      - Ti-6Al-4V and 316L swap order depending on h_base;
+      - h_base changes total wait about fourfold (30 → 200 W/m²K), more than the alloy does.
