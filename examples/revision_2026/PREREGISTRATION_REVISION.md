@@ -404,3 +404,24 @@ The thermal history is the same for all.
     - it reduces the absolute bow error by ≥ 25 %;
     - its pooled stress RMSE (wall and plate) is no more than 10 % worse.
     If neither does, mechanics is reported as screening-level only. Boundary 4 is reported for stress only, since it gives zero bow by construction.
+
+(10) 2026-12-09 — Phase F implementation, committed before any phase F run.
+  - Code: `cosim_factorial/cosim_factorial.py`. The case is `cases/cosim_weave_bead.yaml` with its two legacy mushy-zone lines removed (current defaults).
+  - Cases, by robot_dynamics / current law / height controller:
+    - R0: none / constant / off;
+    - R1: none / quasi-static / off;
+    - R2: none / quasi-static / on;
+    - R3: flexible / quasi-static / off;
+    - R4: flexible / quasi-static / on.
+  - The optional R5 and R6 (dynamic arc) are not run in this revision.
+  - Grids: all cases at 0.4 mm; R0 and R4 repeated at 0.3 and 0.225 mm.
+  - pybullet 3.2.7 was installed into the venv for this phase. It was not installed before, and phases B–E do not use it.
+  - Outputs:
+    - RMS tool-tip error per axis;
+    - mean and SD of CTWD and of current;
+    - bead width, height and penetration (`bead_metrics`);
+    - recycled volume as % of net fed volume.
+  - Criterion, as preregistered and made concrete here:
+    - U = max of three things: |R0(0.3) − R0(0.225)|, |R4(0.3) − R4(0.225)|, and the largest phase-E medium-to-fine change (recycling on, any bead), each taken per quantity (width, height, penetration).
+    - A difference Rk − R0 is called physically meaningful only if |Rk − R0| > U for that quantity.
+    - R4 − R0 is evaluated at every grid. R1–R3 are evaluated at 0.4 mm only.
