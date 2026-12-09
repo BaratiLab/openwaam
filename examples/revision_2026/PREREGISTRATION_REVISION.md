@@ -383,3 +383,24 @@ The thermal history is the same for all.
   - Interpass limit: 200 °C, max wait 3600 s. A layer that hits the max wait is flagged.
   - Criterion as preregistered: the ordering t_wait(IN718) > t_wait(Ti-6Al-4V) > t_wait(316L) is called robust only if it holds in ≥ 8 of the 9 (power, h_base) combinations at 2.5 mm.
   - Also reported: build duration, per-layer waits, hub-core reheats above 200 °C (upward crossings at the hub probe), and maximum probe temperatures. Probe maxima are thermal-model quantities only; no defect or distortion output is produced.
+
+(9) 2026-12-09 — Phase G implementation, committed before any phase G run.
+  - Code: `ding_bc/ding_bc.py`.
+    - Thermal history: `validation_ding_wall/ding_thermal.py`, unchanged.
+    - Mechanics: `ding_blind.run` with the manuscript's along-bead setting (`longitudinal=True`). Only the boundary changes.
+    - In this process only, `InherentStrainModel.run` is wrapped to apply each boundary; OpenWAAM is unchanged.
+  - Boundaries:
+    - (1) whole underside, released (the manuscript setting);
+    - (2) six clamps, released;
+    - (3) the four corners, released;
+    - (4) whole underside, never released (stress in the fixture).
+  - Six-clamp layout: the clamp positions of Ding et al. are not available to us, so this is a declared approximation. Three clamps per long edge sit at x = 25, 250 and 475 mm, each a 30 × 15 mm edge patch holding every node through the plate thickness.
+  - Layers 1, 2, 3, 4 and 20 are run for each boundary.
+  - Metrics, all against the NAFEMS sheets (a reference dataset already used in the manuscript, so not independent):
+    - Bow: the 4-layer model bow_mm against the mean over the two measurements of (max − min) edge displacement.
+    - Wall stress: RMSE of σx in the 20-layer wall at the measured heights, interpolating the model profile linearly.
+    - Plate stress: RMSE of σx (column S1) at the measured depths, pooled over the 1-, 2- and 3-layer samples.
+  - Rule, as preregistered and made concrete here: a realistic boundary (2 or 3) "improves agreement" only if both hold relative to boundary 1:
+    - it reduces the absolute bow error by ≥ 25 %;
+    - its pooled stress RMSE (wall and plate) is no more than 10 % worse.
+    If neither does, mechanics is reported as screening-level only. Boundary 4 is reported for stress only, since it gives zero bow by construction.
