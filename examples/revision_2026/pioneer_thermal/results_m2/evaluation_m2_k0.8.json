@@ -1,0 +1,26 @@
+{
+ "n_walls": 6,
+ "w_ref_M2_mm": 4.787705780503148,
+ "MAE_all_mm": {
+  "const_default": 0.34108925925925915,
+  "const_cad": 0.08927995061728393,
+  "Tlaw_strict": 0.14971325925925927
+ },
+ "MAE_heldout5_mm": {
+  "const_default": 0.3299781481481481,
+  "const_cad": 0.09257417777777777,
+  "Tlaw_strict": 0.14564294814814818,
+  "Tlaw_1pt": 0.055988942230151516
+ },
+ "strict_wins": 5,
+ "strict_wins_required": 5,
+ "strict_pooled_reduction": 0.5610730763425669,
+ "strict_success": true,
+ "onepoint_pooled_reduction": 0.8303253032227621,
+ "onepoint_success": true,
+ "excluding_M2_90": {
+  "strict_MAE_mm": 0.1554825703703704,
+  "default_MAE_mm": 0.3322003703703703,
+  "onepoint_MAE_mm": 0.056638510225756944
+ }
+}

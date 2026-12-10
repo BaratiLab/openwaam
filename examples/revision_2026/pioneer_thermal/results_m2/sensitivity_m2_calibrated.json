@@ -1,0 +1,20 @@
+{
+ "V": {
+  "efficiency": 0.875,
+  "h_base": 25.0,
+  "T_ref_C": 371.5882202148438,
+  "w_ref_mm": 5.361826542176936,
+  "MAE_mm": 0.1505365700446418,
+  "MAE_const_default_mm": 0.34108922732234054,
+  "wins_vs_default": 5
+ },
+ "S": {
+  "efficiency": 0.775,
+  "h_base": 20.0,
+  "T_ref_C": 343.2781616210938,
+  "w_ref_mm": 5.361826542176936,
+  "MAE_mm": 0.14638522609845583,
+  "MAE_const_default_mm": 0.34108922732234054,
+  "wins_vs_default": 5
+ }
+}

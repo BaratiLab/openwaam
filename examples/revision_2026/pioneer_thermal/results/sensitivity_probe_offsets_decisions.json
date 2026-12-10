@@ -1,0 +1,62 @@
+{
+ "V": {
+  "replay_materially_beneficial": false,
+  "walls_meeting_replay_rule": 0,
+  "B_C_equivalent_all_walls": true
+ },
+ "V_y-2": {
+  "replay_materially_beneficial": false,
+  "walls_meeting_replay_rule": 0,
+  "B_C_equivalent_all_walls": true
+ },
+ "V_y+2": {
+  "replay_materially_beneficial": false,
+  "walls_meeting_replay_rule": 0,
+  "B_C_equivalent_all_walls": true
+ },
+ "V_x-10": {
+  "replay_materially_beneficial": false,
+  "walls_meeting_replay_rule": 0,
+  "B_C_equivalent_all_walls": true
+ },
+ "V_x+10": {
+  "replay_materially_beneficial": false,
+  "walls_meeting_replay_rule": 0,
+  "B_C_equivalent_all_walls": true
+ },
+ "V_z+2": {
+  "replay_materially_beneficial": false,
+  "walls_meeting_replay_rule": 0,
+  "B_C_equivalent_all_walls": true
+ },
+ "V_z-2": {
+  "replay_materially_beneficial": false,
+  "walls_meeting_replay_rule": 0,
+  "B_C_equivalent_all_walls": true
+ },
+ "S": {
+  "replay_materially_beneficial": false,
+  "walls_meeting_replay_rule": 0,
+  "B_C_equivalent_all_walls": true
+ },
+ "S_y-2": {
+  "replay_materially_beneficial": false,
+  "walls_meeting_replay_rule": 1,
+  "B_C_equivalent_all_walls": true
+ },
+ "S_y+2": {
+  "replay_materially_beneficial": false,
+  "walls_meeting_replay_rule": 0,
+  "B_C_equivalent_all_walls": true
+ },
+ "S_x-10": {
+  "replay_materially_beneficial": false,
+  "walls_meeting_replay_rule": 0,
+  "B_C_equivalent_all_walls": true
+ },
+ "S_x+10": {
+  "replay_materially_beneficial": false,
+  "walls_meeting_replay_rule": 0,
+  "B_C_equivalent_all_walls": true
+ }
+}

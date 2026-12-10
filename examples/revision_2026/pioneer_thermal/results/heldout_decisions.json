@@ -1,0 +1,26 @@
+{
+ "V": {
+  "replay_materially_beneficial": false,
+  "walls_meeting_replay_rule": 0,
+  "B_C_equivalent_all_walls": true,
+  "B_C_equivalent_per_wall": {
+   "M1_0": true,
+   "M1_30": true,
+   "M1_90": true,
+   "M1_120": true,
+   "M1_240": true
+  }
+ },
+ "S": {
+  "replay_materially_beneficial": false,
+  "walls_meeting_replay_rule": 0,
+  "B_C_equivalent_all_walls": true,
+  "B_C_equivalent_per_wall": {
+   "M1_0": true,
+   "M1_30": true,
+   "M1_90": true,
+   "M1_120": true,
+   "M1_240": true
+  }
+ }
+}

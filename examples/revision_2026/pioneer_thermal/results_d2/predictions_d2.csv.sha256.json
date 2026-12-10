@@ -1,0 +1,13 @@
+{
+ "file": "predictions_d2.csv",
+ "sha256": "d04db00fe9b2a4b618c123dd048449640ed56f86960f9fbd6c369f41b09269e7",
+ "voxel": 0.002,
+ "fields": {
+  "idle2_P1000_v2mm": "bf359f0aaa48b6c726ca71df0cf7b5b45d36ea3b356240c87de59acce7f9a436",
+  "idle30_P1000_v2mm": "ac2de5c53dde7f61333eccc98b87de98e6696783c20a63ba1d284252eddd75de",
+  "idle2_P1400_v2mm": "bfe24d17a35ba66b84d7f4972fca615a4755edf9143efc6e50adef6f336bcd0f",
+  "idle30_P1400_v2mm": "16f6df06dd1d33ab587c97b5c58a77961966d1bbae7b871e6b8770ca6d02be0a",
+  "idle2_P1800_v2mm": "2ef492f7bd916c2138e05815577634f477e879300b9952321bd1375ac816d2b3",
+  "idle30_P1800_v2mm": "28f52b5cc9358fdddfb4d49ed7000669a34954c2c2d933936cf7dca741df4e8c"
+ }
+}

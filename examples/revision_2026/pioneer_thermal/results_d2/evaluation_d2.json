@@ -1,0 +1,104 @@
+{
+ "primary": {
+  "Rw_meas": 1.185770958919389,
+  "Rh_meas": 0.8036535335859113,
+  "width_idle2": 6.966000855085508,
+  "width_idle30": 5.874659690969097,
+  "layer_h_idle2": 1.68118620049505,
+  "layer_h_idle30": 2.0919290841584157,
+  "n_nan": {
+   "idle2": [
+    151,
+    0
+   ],
+   "idle30": [
+    0,
+    0
+   ]
+  },
+  "per_power": [
+   {
+    "arc_power_W": 1000.0,
+    "in_domain": true,
+    "Rw_pred": 1.636193,
+    "Rh_pred": 0.611175,
+    "width_pass": false,
+    "height_pass": false,
+    "spearman_within_wall": {
+     "idle2": 0.9953208556149733,
+     "idle30": 0.9799465240641712
+    }
+   },
+   {
+    "arc_power_W": 1400.0,
+    "in_domain": false,
+    "Rw_pred": NaN,
+    "Rh_pred": NaN,
+    "width_pass": false,
+    "height_pass": false,
+    "spearman_within_wall": {}
+   },
+   {
+    "arc_power_W": 1800.0,
+    "in_domain": false,
+    "Rw_pred": NaN,
+    "Rh_pred": NaN,
+    "width_pass": false,
+    "height_pass": false,
+    "spearman_within_wall": {}
+   }
+  ],
+  "width_verdict": "fail"
+ },
+ "sensitivity_second_42_column": {
+  "Rw_meas": 1.1804006629266037,
+  "Rh_meas": 0.8036535335859113,
+  "width_idle2": 6.934452193688119,
+  "width_idle30": 5.874659690969097,
+  "layer_h_idle2": 1.68118620049505,
+  "layer_h_idle30": 2.0919290841584157,
+  "n_nan": {
+   "idle2": [
+    151,
+    0
+   ],
+   "idle30": [
+    0,
+    0
+   ]
+  },
+  "per_power": [
+   {
+    "arc_power_W": 1000.0,
+    "in_domain": true,
+    "Rw_pred": 1.636193,
+    "Rh_pred": 0.611175,
+    "width_pass": false,
+    "height_pass": false,
+    "spearman_within_wall": {
+     "idle2": NaN,
+     "idle30": 0.9799465240641712
+    }
+   },
+   {
+    "arc_power_W": 1400.0,
+    "in_domain": false,
+    "Rw_pred": NaN,
+    "Rh_pred": NaN,
+    "width_pass": false,
+    "height_pass": false,
+    "spearman_within_wall": {}
+   },
+   {
+    "arc_power_W": 1800.0,
+    "in_domain": false,
+    "Rw_pred": NaN,
+    "Rh_pred": NaN,
+    "width_pass": false,
+    "height_pass": false,
+    "spearman_within_wall": {}
+   }
+  ],
+  "width_verdict": "fail"
+ }
+}

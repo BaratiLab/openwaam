@@ -1,0 +1,74 @@
+{
+ "V": {
+  "efficiency": 0.875,
+  "h_base": 25.0,
+  "J": 13.469706165437612,
+  "MAE_peak_K": 17.720624999999977,
+  "MAE_pre_K": 7.615155913978516,
+  "RMSE_cool_K": 4.297572649984256,
+  "near_optimal_set": [
+   [
+    0.825,
+    20.0
+   ],
+   [
+    0.875,
+    25.0
+   ],
+   [
+    0.8,
+    20.0
+   ],
+   [
+    0.925,
+    30.0
+   ],
+   [
+    0.9,
+    25.0
+   ]
+  ],
+  "near_eta_range": [
+   0.8,
+   0.925
+  ],
+  "near_hbase_range": [
+   20.0,
+   30.0
+  ],
+  "pathological_nonidentifiability": false,
+  "n_points_evaluated": 64
+ },
+ "S": {
+  "efficiency": 0.775,
+  "h_base": 20.0,
+  "J": 7.434267955035634,
+  "MAE_peak_K": 8.175531249999972,
+  "MAE_pre_K": 4.94168817204303,
+  "RMSE_cool_K": 3.238170079035394,
+  "near_optimal_set": [
+   [
+    0.725,
+    15.0
+   ],
+   [
+    0.775,
+    20.0
+   ],
+   [
+    0.8,
+    20.0
+   ]
+  ],
+  "near_eta_range": [
+   0.725,
+   0.8
+  ],
+  "near_hbase_range": [
+   15.0,
+   20.0
+  ],
+  "pathological_nonidentifiability": false,
+  "n_points_evaluated": 64
+ }
+}

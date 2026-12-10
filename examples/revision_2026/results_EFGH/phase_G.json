@@ -1,0 +1,38 @@
+{
+ "measured_bow_mm": 3.307677603988598,
+ "bottom": {
+  "bow_mm": 2.6809805555929604,
+  "bow_abs_err_mm": 0.6266970483956373,
+  "wall_rmse_MPa": 58.85883879545404,
+  "plate_rmse_MPa": 82.40373452970576,
+  "pooled_stress_rmse_MPa": 72.70316867149843
+ },
+ "six_clamps": {
+  "bow_mm": 2.6972924289924003,
+  "bow_abs_err_mm": 0.6103851749961975,
+  "wall_rmse_MPa": 45.31890382170699,
+  "plate_rmse_MPa": 79.29057073165474,
+  "pooled_stress_rmse_MPa": 66.1209450621516,
+  "bow_err_reduction_pct": 2.602832332017313,
+  "stress_rmse_change_pct": -9.053558090552983,
+  "improves_agreement": false
+ },
+ "corners": {
+  "bow_mm": 2.716196185252296,
+  "bow_abs_err_mm": 0.591481418736302,
+  "wall_rmse_MPa": 79.44373130816831,
+  "plate_rmse_MPa": 93.09285149892632,
+  "pooled_stress_rmse_MPa": 87.18333712625514,
+  "bow_err_reduction_pct": 5.619242941942737,
+  "stress_rmse_change_pct": 19.916832676418572,
+  "improves_agreement": false
+ },
+ "bottom_no_release": {
+  "bow_mm": 0.0,
+  "bow_abs_err_mm": 3.307677603988598,
+  "wall_rmse_MPa": 389.94692187513994,
+  "plate_rmse_MPa": 197.25966435025725,
+  "pooled_stress_rmse_MPa": 300.16166536306827
+ },
+ "mechanics_screening_level_only": true
+}
