@@ -36,8 +36,8 @@ STAGES = {
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="openwaam", description=__doc__)
-    ap.add_argument("command", choices=sorted(STAGES) + ["cosim", "from-image", "materials", "cases", "robots", "certify", "verify"],
-                    help="certify = plan and simulate a part (STL), map possible defects, check acceptance limits and write a sealed build record; "
+    ap.add_argument("command", choices=sorted(STAGES) + ["cosim", "from-image", "materials", "cases", "robots", "certify", "verify", "serve"],
+                    help="serve = web server where a part (STL or photo) is uploaded, planned and its build simulated; certify = plan and simulate a part (STL), map possible defects, check acceptance limits and write a sealed build record; "
                          "verify = recompute the seal and file hashes of a build record; from-image = photo of an impeller to model, robot program, thermal maps and defect indicators; cosim = robot (PyBullet) and melt-pool solver coupled both ways; "
                          "run = every stage enabled in the case file; plan = toolpath + robot only; "
                          "thermal / distortion = part-scale models; meltpool = single-bead CFD")
@@ -53,6 +53,9 @@ def main(argv=None):
     ap.add_argument("--backend", default="trellis2-space", choices=["trellis2-space", "trellis2-local"],
                     help="from-image --kind learned: where TRELLIS.2 runs")
     ap.add_argument("--space", help="from-image --backend trellis2-space: Space id or URL (default: the official demo)")
+    ap.add_argument("--host", default="127.0.0.1", help="serve: address to listen on (0.0.0.0 for every interface)")
+    ap.add_argument("--port", type=int, default=8000, help="serve: port")
+    ap.add_argument("--jobs", default="openwaam_jobs", help="serve: folder for uploads and results")
     ap.add_argument("--height", type=float, help="from-image --kind extrude: thickness of the part, m")
     ap.add_argument("--bore", type=float, default=0.0, help="from-image --kind revolve: radius of a through bore, m")
     ap.add_argument("--material", default="IN718", help="from-image: alloy (see 'openwaam materials')")
@@ -112,6 +115,13 @@ def main(argv=None):
             arm = get_arm(n)
             reach = max(float(abs(arm.fk(arm.q_home)[0, 3])), 0.0)
             print(f"{n:12s} {arm.name}, {arm.n} axes, TCP at home {reach:.2f} m from the base axis")
+        return 0
+    if a.command == "serve":
+        try:
+            from .server.app import serve
+        except ImportError as e:
+            raise SystemExit(f"the web server needs extra packages ({e.name}): pip install \"openwaam[server]\"") from None
+        serve(a.host, a.port, a.jobs)
         return 0
     if a.command == "from-image":
         if not a.case or not a.diameter:

@@ -180,7 +180,17 @@ of conformity; the defect thresholds are uncalibrated. See the documentation pag
 and the thermal history, and `cheapest_within` closes a search over settings on cost. The rates are
 assumptions to replace with your own. See the documentation page "Cost of a build".
 
-### Machine learning (experimental, separate)
+### Web server
+
+```bash
+pip install "openwaam[server]"
+openwaam serve            # http://127.0.0.1:8000
+```
+
+A page where a part is uploaded (STL or a photo), an alloy, arc settings and a robot are chosen, and the beads,
+the robot motion, the programs and a simulated build come back, replayed in 3-D. See [docs/server.md](docs/server.md).
+
+## Machine learning (experimental, separate)
 
 `openwaam.ml` is not part of the simulation and is not loaded by it. It holds 517 published single-bead measurements
 and a model of bead width and height that can be calibrated to a cell with five of its own beads

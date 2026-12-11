@@ -57,6 +57,7 @@ nav:
       - Whole part: partscale.md
       - Robot cell: robot.md
       - Robot and melt pool, coupled: robot_dynamics.md
+  - Web server: server.md
   - Machine learning (experimental):
       - Bead size from published data: ml.md
   - Background:

@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenWAAM: plan a wire-arc build</title>
+<style>
+:root {
+  --bg: #0e1319; --sheet: #151c25; --sheet2: #1b2430; --rule: #2a3644; --ink: #e8edf2; --muted: #93a1b0; --dim: #64717f;
+  --arc: #f2681f; --arc2: #ffa45c; --ok: #6edc82; --bad: #ff6060; --cool: #7fd6ff;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 var(--sans); }
+a { color: var(--arc2); }
+header { display: flex; align-items: baseline; gap: 18px; padding: 18px 26px 14px; border-bottom: 1px solid var(--rule); flex-wrap: wrap; }
+header h1 { margin: 0; font-size: 22px; letter-spacing: 0.06em; text-transform: uppercase; font-weight: 700; }
+header h1 b { color: var(--arc); font-weight: 700; }
+header p { margin: 0; color: var(--muted); flex: 1 1 320px; }
+header span { font: 12px var(--mono); color: var(--dim); }
+main { display: grid; grid-template-columns: 372px minmax(0, 1fr); gap: 0; min-height: calc(100vh - 62px); }
+form { border-right: 1px solid var(--rule); padding: 6px 22px 28px; }
+fieldset { border: 0; padding: 0; margin: 20px 0 0; }
+legend { padding: 0; font: 600 12px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--arc2); margin-bottom: 10px; }
+legend i { font-style: normal; color: var(--dim); margin-right: 8px; }
+label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+input[type=number], select { width: 100%; background: var(--sheet); color: var(--ink); border: 1px solid var(--rule); padding: 8px 10px; font: 14px var(--mono); border-radius: 3px; }
+input:focus-visible, select:focus-visible, button:focus-visible, .drop:focus-visible { outline: 2px solid var(--arc); outline-offset: 2px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 10px; }
+.drop { display: block; border: 1.5px dashed var(--rule); background: var(--sheet); padding: 20px 14px; text-align: center; cursor: pointer; border-radius: 4px; color: var(--muted); margin: 0; }
+.drop.over { border-color: var(--arc); color: var(--ink); }
+.drop strong { display: block; color: var(--ink); font-size: 15px; margin-bottom: 2px; word-break: break-all; }
+.drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.hint { font-size: 12.5px; color: var(--dim); margin: 6px 0 0; }
+.warn { font-size: 12.5px; color: var(--arc2); margin: 8px 0 0; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--rule); border-radius: 3px; overflow: hidden; }
+.seg label { margin: 0; padding: 9px 10px; cursor: pointer; background: var(--sheet); color: var(--muted); font-size: 13px; }
+.seg label + label { border-left: 1px solid var(--rule); }
+.seg input { position: absolute; opacity: 0; }
+.seg label:has(input:checked) { background: var(--sheet2); color: var(--ink); box-shadow: inset 0 -2px 0 var(--arc); }
+.seg label:has(input:focus-visible) { outline: 2px solid var(--arc); outline-offset: -2px; }
+.seg small { display: block; color: var(--dim); font-size: 11.5px; }
+button.go { width: 100%; margin-top: 22px; padding: 13px; background: var(--arc); color: #14100c; border: 0; font: 700 14px var(--sans); letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; border-radius: 3px; }
+button.go:disabled { background: var(--rule); color: var(--dim); cursor: default; }
+[hidden] { display: none !important; }
+
+section.out { padding: 0; display: grid; grid-template-rows: auto auto 1fr; min-width: 0; }
+.stage { position: relative; background: radial-gradient(ellipse at 50% 30%, #1a232e, #0c1016 75%); height: min(62vh, 640px); min-height: 380px; border-bottom: 1px solid var(--rule); }
+.stage canvas { display: block; width: 100%; height: 100%; }
+.hud { position: absolute; left: 16px; top: 14px; font: 13px var(--mono); color: var(--muted); pointer-events: none; }
+.hud b { display: block; font-size: 19px; color: var(--ink); font-weight: 600; }
+.hud .on { color: var(--arc2); }
+.empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; color: var(--dim); padding: 30px; }
+.empty b { display: block; color: var(--muted); font-size: 17px; margin-bottom: 6px; font-weight: 600; }
+.status { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: rgba(12, 16, 22, 0.78); padding: 30px; }
+.status b { font-size: 17px; display: block; margin-bottom: 6px; }
+.status span { color: var(--muted); font: 13px var(--mono); }
+.status.err b { color: var(--bad); }
+.bar { height: 3px; width: 220px; margin: 14px auto 0; background: var(--rule); overflow: hidden; }
+.bar::after { content: ""; display: block; height: 100%; width: 40%; background: var(--arc); animation: slide 1.4s infinite ease-in-out; }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+@media (prefers-reduced-motion: reduce) { .bar::after { animation: none; width: 100%; opacity: 0.5; } }
+.play { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--rule); background: var(--sheet); }
+.play button { background: transparent; color: var(--ink); border: 1px solid var(--rule); padding: 6px 12px; font: 13px var(--mono); cursor: pointer; border-radius: 3px; min-width: 70px; }
+.play button:hover { border-color: var(--arc); }
+.play input[type=range] { flex: 1; accent-color: var(--arc); min-width: 80px; }
+.play select { width: auto; padding: 6px 8px; font-size: 13px; }
+.play span { font: 13px var(--mono); color: var(--muted); min-width: 150px; text-align: right; }
+.results { padding: 20px 24px 40px; }
+.verdicts { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 10px; }
+.v { background: var(--sheet); border: 1px solid var(--rule); border-radius: 3px; padding: 12px 14px; }
+.v small { display: block; color: var(--muted); font-size: 12px; }
+.v b { font: 600 17px var(--mono); display: block; }
+.v em { font-style: normal; font-size: 12px; color: var(--dim); display: block; }
+.v.ok b { color: var(--ok); } .v.bad b { color: var(--bad); }
+h2 { font: 600 12px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--arc2); margin: 26px 0 10px; }
+.dl { display: flex; flex-wrap: wrap; gap: 8px; }
+.dl a { border: 1px solid var(--rule); padding: 7px 12px; text-decoration: none; color: var(--ink); font: 13px var(--mono); border-radius: 3px; background: var(--sheet); }
+.dl a:hover { border-color: var(--arc); }
+.dl a small { color: var(--dim); }
+ul.notes { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13.5px; }
+ul.notes li { margin: 4px 0; }
+ul.notes li.w { color: var(--arc2); }
+.maps { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; align-items: start; }
+.maps figure { margin: 0; background: #fff; border-radius: 3px; overflow: hidden; }
+.maps img { display: block; width: 100%; }
+.maps figcaption { background: var(--sheet); color: var(--muted); font-size: 12.5px; padding: 8px 10px; }
+footer { color: var(--dim); font-size: 12.5px; padding: 0 24px 30px; }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; } form { border-right: 0; border-bottom: 1px solid var(--rule); } .play span { min-width: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Open<b>WAAM</b></h1>
+  <p>Upload a part, pick an alloy and a robot, and get the weld beads, the robot program and a simulated build.</p>
+  <span id="ver"></span>
+</header>
+<main>
+<form id="f" novalidate>
+  <fieldset>
+    <legend><i>1</i>Part</legend>
+    <label class="drop" id="drop" tabindex="0">
+      <input type="file" id="file" name="file" accept=".stl,.png,.jpg,.jpeg,.webp,.bmp">
+      <strong id="fname">Choose an STL or a photo</strong>
+      <span id="fhint">or drop it here</span>
+    </label>
+    <div id="stlopts" hidden>
+      <div class="two">
+        <div><label for="units">Units of the STL</label><select id="units" name="units"></select></div>
+        <div><label for="size_stl">Resize to, mm <span style="color:var(--dim)">(optional)</span></label><input type="number" id="size_stl" min="10" step="1" placeholder="keep"></div>
+      </div>
+      <p class="hint">An STL has no units of its own. The mesh must be a closed surface.</p>
+    </div>
+    <div id="imgopts" hidden>
+      <div class="two">
+        <div><label for="size_img">Largest dimension, mm</label><input type="number" id="size_img" min="10" step="1" value="120" required></div>
+        <div><label for="image_kind">The photo shows</label><select id="image_kind" name="image_kind">
+          <option value="auto">let it decide</option><option value="extrude">a flat part from above</option><option value="revolve">a round part from the side</option></select></div>
+      </div>
+      <div class="two">
+        <div><label for="height_mm">Thickness, mm <span style="color:var(--dim)">(flat part)</span></label><input type="number" id="height_mm" name="height_mm" min="0" step="1" placeholder="a fifth of its size"></div>
+        <div><label for="bore_mm">Bore diameter, mm <span style="color:var(--dim)">(round)</span></label><input type="number" id="bore_mm" name="bore_mm" min="0" step="1" placeholder="none"></div>
+      </div>
+      <p class="warn">One photo gives an outline, not the depth. A flat part seen from above or a round part seen from the side comes out well; anything else becomes a different part. For a real 3-D shape, upload an STL.</p>
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend><i>2</i>Material</legend>
+    <label for="material">Wire alloy</label><select id="material" name="material"></select>
+    <p class="hint" id="mathint"></p>
+  </fieldset>
+  <fieldset>
+    <legend><i>3</i>Arc settings</legend>
+    <div class="three">
+      <div><label for="current">Current, A</label><input type="number" id="current" name="current" step="1"></div>
+      <div><label for="voltage">Voltage, V</label><input type="number" id="voltage" name="voltage" step="0.1"></div>
+      <div><label for="wire_diameter">Wire, mm</label><select id="wire_diameter" name="wire_diameter"></select></div>
+    </div>
+    <div class="two">
+      <div><label for="wire_feed">Wire feed, m/min</label><input type="number" id="wire_feed" name="wire_feed" step="0.1"></div>
+      <div><label for="travel_speed">Travel speed, mm/s</label><input type="number" id="travel_speed" name="travel_speed" step="0.5"></div>
+    </div>
+    <p class="hint" id="beadhint"></p>
+  </fieldset>
+  <fieldset>
+    <legend><i>4</i>Machine</legend>
+    <label for="arm">Robot arm</label><select id="arm" name="arm"></select>
+  </fieldset>
+  <fieldset>
+    <legend><i>5</i>How far to go</legend>
+    <div class="seg">
+      <label><input type="radio" name="level" value="plan" checked>Plan<small>beads, robot, programs · seconds</small></label>
+      <label><input type="radio" name="level" value="build">Plan and build<small>adds the thermal simulation · minutes</small></label>
+    </div>
+    <div id="buildopts" hidden>
+      <label for="interpass_C">Wait before each layer until the part is below, °C</label><input type="number" id="interpass_C" name="interpass_C" step="10">
+    </div>
+  </fieldset>
+  <button class="go" id="go" disabled>Plan the build</button>
+  <p class="hint" id="limits"></p>
+</form>
+
+<section class="out">
+  <div class="stage" id="stage">
+    <canvas id="c"></canvas>
+    <div class="hud" id="hud" hidden></div>
+    <div class="empty" id="empty"><div><b>The build appears here</b>Beads are laid in the order the robot welds them. Drag to turn, scroll to zoom.</div></div>
+    <div class="status" id="status" hidden></div>
+  </div>
+  <div class="play" id="play" hidden>
+    <button id="pp" type="button">Play</button>
+    <input type="range" id="scrub" min="0" max="1000" value="1000" aria-label="Position in the build">
+    <select id="speed" aria-label="Length of the replay"><option value="20">20 s replay</option><option value="45" selected>45 s replay</option><option value="120">2 min replay</option></select>
+    <button id="view" type="button">Show cell</button>
+    <span id="clock"></span>
+  </div>
+  <div class="results" id="results" hidden></div>
+</section>
+</main>
+<footer>These are simulations from <a href="https://github.com/BaratiLab/openwaam">OpenWAAM</a>, research software. Programs have never run on a controller: check every line on your own cell. Nothing here certifies a part. Uploads and results are deleted after a day.</footer>
+
+<script type="module">
+import * as THREE from "/static/vendor/three.module.min.js";
+import { OrbitControls } from "/static/vendor/OrbitControls.js";
+
+const $ = (id) => document.getElementById(id);
+const fmtT = (s) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h} h ${String(m).padStart(2, "0")} min` : (m ? `${m} min ${String(s % 60).padStart(2, "0")} s` : `${s} s`); };
+let OPT = null, kind = null, job = null, poll = null;
+
+// ---------------------------------------------------------------- form
+const opt = (v, t) => { const o = document.createElement("option"); o.value = v; o.textContent = t ?? v; return o; };
+fetch("/api/options").then((r) => r.json()).then((o) => {
+  OPT = o; const d = o.defaults;
+  o.materials.forEach((m) => $("material").append(opt(m.id, m.name)));
+  o.arms.forEach((a) => $("arm").append(opt(a.id, a.name)));
+  o.units.forEach((u) => $("units").append(opt(u, { mm: "millimetres", cm: "centimetres", m: "metres", in: "inches" }[u] || u)));
+  o.wires_mm.forEach((w) => $("wire_diameter").append(opt(String(w))));
+  $("material").value = d.material; $("arm").value = d.arm; $("units").value = d.units; $("wire_diameter").value = String(d.wire_diameter);
+  for (const k of ["current", "voltage", "wire_feed", "travel_speed", "interpass_C"]) $(k).value = d[k];
+  $("ver").textContent = "openwaam " + o.version;
+  $("limits").textContent = `Limits of this server: files up to ${o.limits.max_upload_mb} MB, parts up to ${Math.round(1000 * o.limits.max_size_m)} mm, ${o.limits.jobs_per_hour} jobs an hour.`;
+  hints();
+});
+function hints() {
+  if (!OPT) return;
+  const m = OPT.materials.find((x) => x.id === $("material").value);
+  if (m) $("mathint").textContent = `${m.density} kg/m³, melts at ${m.liquidus_C} °C. The arc settings stay as you set them: they are not tuned to the alloy.`;
+  const d = +$("wire_diameter").value, wf = +$("wire_feed").value, ts = +$("travel_speed").value;
+  if (d > 0 && wf > 0 && ts > 0) {
+    const area = Math.PI * d * d / 4 * (wf * 1000 / 60) / ts * 0.98;
+    $("beadhint").textContent = `Wire fed per millimetre of travel: ${area.toFixed(1)} mm² of bead cross-section.`;
+  }
+}
+["material", "wire_diameter", "wire_feed", "travel_speed"].forEach((k) => $(k).addEventListener("input", hints));
+function setFile(f) {
+  if (!f) return;
+  const ext = f.name.toLowerCase().split(".").pop();
+  kind = ext === "stl" ? "stl" : (["png", "jpg", "jpeg", "webp", "bmp"].includes(ext) ? "image" : null);
+  $("fname").textContent = f.name; $("fhint").textContent = kind ? `${(f.size / 1048576).toFixed(2)} MB · ${kind === "stl" ? "mesh" : "photo"}` : "not an STL or a photo";
+  $("stlopts").hidden = kind !== "stl"; $("imgopts").hidden = kind !== "image"; $("go").disabled = !kind;
+}
+$("file").addEventListener("change", (e) => setFile(e.target.files[0]));
+const drop = $("drop");
+["dragenter", "dragover"].forEach((n) => drop.addEventListener(n, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((n) => drop.addEventListener(n, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", (e) => { const f = e.dataTransfer.files[0]; if (f) { const dt = new DataTransfer(); dt.items.add(f); $("file").files = dt.files; setFile(f); } });
+drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("file").click(); } });
+document.querySelectorAll("input[name=level]").forEach((r) => r.addEventListener("change", () => {
+  const b = document.querySelector("input[name=level]:checked").value === "build";
+  $("buildopts").hidden = !b; $("go").textContent = b ? "Plan and simulate the build" : "Plan the build";
+}));
+
+function showStatus(title, line, err) {
+  const s = $("status"); s.hidden = false; s.className = "status" + (err ? " err" : "");
+  s.innerHTML = ""; const b = document.createElement("b"); b.textContent = title; const sp = document.createElement("span"); sp.textContent = line || "";
+  s.append(b, sp); if (!err) { const bar = document.createElement("div"); bar.className = "bar"; s.append(bar); }
+  $("empty").hidden = true;
+}
+$("f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData($("f"));
+  const size = kind === "stl" ? $("size_stl").value : $("size_img").value;
+  if (size) fd.set("size_mm", size);
+  for (const k of ["height_mm", "bore_mm"]) if (!fd.get(k)) fd.delete(k);
+  $("go").disabled = true; clearInterval(poll); $("results").hidden = true; $("play").hidden = true; $("hud").hidden = true; clearScene();
+  showStatus("Uploading", "");
+  let r;
+  try { r = await fetch("/api/jobs", { method: "POST", body: fd }); } catch (x) { showStatus("The server did not answer", "check your connection and try again", true); $("go").disabled = false; return; }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { showStatus("Not started", typeof j.detail === "string" ? j.detail : "the request was refused", true); $("go").disabled = false; return; }
+  job = j.id; const t0 = Date.now();
+  poll = setInterval(async () => {
+    const s = await fetch(`/api/jobs/${job}`).then((x) => x.json()).catch(() => null);
+    if (!s) return;
+    const el = fmtT((Date.now() - t0) / 1000);
+    if (s.state === "queued") showStatus("Waiting for its turn", s.ahead ? `${s.ahead} job${s.ahead > 1 ? "s" : ""} ahead · ${el}` : el);
+    else if (s.state === "running") showStatus({ geometry: "Reading the part", plan: "Planning", results: "Writing the results" }[s.stage] || "Working", `${s.message} · ${el}`);
+    else if (s.state === "failed") { clearInterval(poll); showStatus("This could not be built", s.error, true); $("go").disabled = false; }
+    else if (s.state === "done") { clearInterval(poll); $("go").disabled = false; done(s.result); }
+  }, 1000);
+});
+
+// ---------------------------------------------------------------- results
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function card(label, value, note, cls) { const v = el("div", "v" + (cls ? " " + cls : "")); v.append(el("small", null, label), el("b", null, value)); if (note) v.append(el("em", null, note)); return v; }
+async function done(res) {
+  const scene = await fetch(`/api/jobs/${job}/files/scene.json`).then((r) => r.json());
+  $("status").hidden = true; loadScene(scene);
+  const R = $("results"); R.innerHTML = ""; R.hidden = false;
+  const g = el("div", "verdicts"); const p = res.plan, rb = res.robot, th = res.thermal;
+  g.append(card("Part", res.part.size_mm.map((v) => Math.round(v)).join(" × ") + " mm", `${res.part.volume_cm3} cm³ · ${res.part.mass_kg} kg of ${res.material}`));
+  g.append(card("Beads", `${p.layers} layers`, `${p.weld_length_m} m of bead · ${p.bead_width_mm} mm wide, ${p.layer_height_mm} mm high`));
+  g.append(card("Wire", `${p.wire_kg} kg`, `arc time ${fmtT(p.arc_time_s)}`));
+  g.append(card("Robot reach", rb.all_reachable ? "all reachable" : `${rb.unreachable_points} points out of reach`, rb.arm, rb.all_reachable ? "ok" : "bad"));
+  g.append(card("Joint speed", `${Math.round(100 * rb.max_joint_speed_fraction)} % of limit`, `closest joint limit ${rb.min_joint_limit_margin_deg}° away`, rb.max_joint_speed_fraction < 1 ? "ok" : "bad"));
+  if (th) {
+    g.append(card("Build time", fmtT(th.build_time_s), `of which ${fmtT(th.interpass_wait_s)} waiting to cool`));
+    g.append(card("Arc energy", `${th.energy_kwh} kWh`, `thermal grid ${th.voxel_mm} mm`));
+    if (res.cost) g.append(card("Cost, rough", `${Math.round(res.cost.total)} ${res.cost.currency}`, `wire ${Math.round(res.cost.wire)} · machine and labour ${Math.round(res.cost.machine + res.cost.labour)}`));
+  }
+  R.append(g);
+  const notes = el("ul", "notes");
+  res.warnings.forEach((w) => notes.append(el("li", "w", w)));
+  if (res.part.build_direction !== "+z") notes.append(el("li", null, `The part was turned so that ${res.part.build_direction} points up: that direction overhangs least.`));
+  if (res.part.source && res.part.source !== "mesh") notes.append(el("li", "w", `The solid was made from one photo (${res.part.source}). Check in the view that it is the part you meant.`));
+  if (th) notes.append(el("li", null, `The defect map marks ${(100 * (th.lack_of_fusion_fraction || 0)).toFixed(1)} % of the part as possible lack of fusion and ${(100 * (th.porosity_fraction || 0)).toFixed(1)} % as possible porosity. It is a screening map with uncalibrated thresholds; the porosity share follows the model's overheated pool and is not a prediction.`));
+  notes.append(el("li", null, "Not checked: collisions between torch and part, and the programs on a real controller. Tool and work-object data in the RAPID file are placeholders."));
+  if (res.cost) notes.append(el("li", null, "Cost uses default rates and leaves out the plate, heat treatment, machining and inspection."));
+  R.append(el("h2", null, "Read this first"), notes);
+  R.append(el("h2", null, "Files"));
+  const dl = el("div", "dl"); const names = { "part.gcode": "G-code", "part.mod": "ABB RAPID", "part.stl": "part as built (STL)", "defect_regions.csv": "defect regions (CSV)" };
+  for (const f of res.files) if (names[f]) { const a = el("a", null, names[f] + " "); a.href = `/api/jobs/${job}/files/${f}`; a.append(el("small", null, f)); dl.append(a); }
+  R.append(dl);
+  if (th) {
+    R.append(el("h2", null, "Thermal history and defect map"));
+    const m = el("div", "maps");
+    for (const [f, cap] of [["history_maps.png", "What every point of the part went through during the build."], ["defect_map.png", "Where lack of fusion or porosity is possible. Screening only."]]) {
+      if (!res.files.includes(f)) continue;
+      const fig = el("figure"); const im = el("img"); im.src = `/api/jobs/${job}/files/${f}`; im.alt = cap; im.loading = "lazy"; fig.append(im, el("figcaption", null, cap)); m.append(fig);
+    }
+    R.append(m);
+  }
+}
+
+// ---------------------------------------------------------------- the 3-D view (z up, millimetres)
+const canvas = $("c");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene3 = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(36, 1, 5, 20000); cam.up.set(0, 0, 1); cam.position.set(900, -900, 700);
+const ctl = new OrbitControls(cam, canvas); ctl.enableDamping = false;
+scene3.add(new THREE.HemisphereLight(0xdfe8f2, 0x1a1f26, 1.5));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(600, -900, 1400); scene3.add(sun);
+const world = new THREE.Group(); scene3.add(world);
+let S = null, beads = null, links = [], torch = null, T = 0, T1 = 1, playing = false, last = 0, wide = false, segEnd = [];
+function render() { renderer.render(scene3, cam); }
+function resize() { const w = canvas.clientWidth, h = canvas.clientHeight; if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(h * renderer.getPixelRatio())) { renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); } }
+new ResizeObserver(() => { resize(); render(); }).observe(canvas);
+ctl.addEventListener("change", render);
+function clearScene() { while (world.children.length) { const o = world.children.pop(); o.traverse?.((x) => { x.geometry?.dispose(); x.material?.dispose?.(); }); } S = null; beads = null; links = []; playing = false; render(); }
+const layerColor = (k, n) => new THREE.Color().setHSL(0.58 - 0.5 * (n > 1 ? k / (n - 1) : 0), 0.62, 0.56);
+function cyl(r, color) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 14), new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.2 })); world.add(m); return m; }
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
+function place(m, a, b) { _a.fromArray(a); _b.fromArray(b); _d.subVectors(_b, _a); const L = _d.length() || 1e-3; m.position.copy(_a).addScaledVector(_d, 0.5); m.scale.set(1, L, 1); m.quaternion.setFromUnitVectors(_y, _d.normalize()); }
+function loadScene(sc) {
+  clearScene(); S = sc; resize();
+  const P = sc.path, n = P.t.length, f = sc.frame;
+  // build plate under the part, and the floor of the cell
+  const sz = sc.part_size, pad = 40;
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(sz[0] + 2 * pad, sz[1] + 2 * pad, 12), new THREE.MeshStandardMaterial({ color: 0x59636e, roughness: 0.8 }));
+  plate.position.set(f[0], f[1], f[2] - 6); world.add(plate);
+  const table = new THREE.Mesh(new THREE.BoxGeometry(sz[0] + 2 * pad - 30, sz[1] + 2 * pad - 30, Math.max(f[2] - 12, 1)), new THREE.MeshStandardMaterial({ color: 0x2b333c, roughness: 0.9 }));
+  table.position.set(f[0], f[1], (f[2] - 12) / 2); world.add(table);
+  const grid = new THREE.GridHelper(3000, 30, 0x2a3644, 0x1c252f); grid.rotation.x = Math.PI / 2; world.add(grid);
+  // beads: one box for each welded stretch of the path, revealed in order
+  const segs = [];
+  for (let i = 0; i < n - 1; i++) if (P.arc[i] && P.arc[i + 1] && P.layer[i] === P.layer[i + 1]) segs.push(i);
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  beads = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.35 }), segs.length);
+  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), x = new THREE.Vector3(1, 0, 0), sc3 = new THREE.Vector3(), pos = new THREE.Vector3();
+  segEnd = new Float64Array(segs.length);
+  segs.forEach((i, k) => {
+    _a.fromArray(P.xyz[i]); _b.fromArray(P.xyz[i + 1]); _d.subVectors(_b, _a); const L = _d.length();
+    pos.copy(_a).addScaledVector(_d, 0.5); pos.z -= sc.layer_height / 2;
+    q.setFromUnitVectors(x, L > 1e-6 ? _d.normalize() : x); sc3.set(L + sc.bead_width * 0.35, sc.bead_width, sc.layer_height);
+    M.compose(pos, q, sc3); beads.setMatrixAt(k, M); beads.setColorAt(k, layerColor(P.layer[i], sc.layers)); segEnd[k] = P.t[i + 1];
+  });
+  beads.instanceMatrix.needsUpdate = true; if (beads.instanceColor) beads.instanceColor.needsUpdate = true; world.add(beads);
+  // the arm: a link between each pair of joints, the last one is the torch
+  const J = sc.robot.joints[0].length;
+  for (let i = 0; i < J - 1; i++) links.push(cyl(i < J - 2 ? Math.max(70 - 9 * i, 26) : 9, i < J - 2 ? 0xe0661f : 0x3a424b));
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(130, 150, 60, 24), new THREE.MeshStandardMaterial({ color: 0x8d4a1f, roughness: 0.6 })); base.rotation.x = Math.PI / 2; base.position.set(0, 0, 30); world.add(base);
+  torch = new THREE.Mesh(new THREE.SphereGeometry(Math.max(sc.bead_width * 0.9, 5), 16, 12), new THREE.MeshBasicMaterial({ color: 0xffd9a0 })); world.add(torch);
+  T1 = P.t[n - 1]; T = T1; $("scrub").value = 1000;
+  $("play").hidden = false; $("hud").hidden = false; setView(false); draw();
+}
+function setView(w) {
+  wide = w; $("view").textContent = wide ? "Show part" : "Show cell";
+  const f = S.frame, sz = S.part_size, r = Math.max(sz[0], sz[1], sz[2], 60);
+  if (wide) { ctl.target.set(f[0] * 0.5, f[1], 720); cam.position.set(f[0] * 0.5 + 1900, f[1] - 2700, 1750); }
+  else { ctl.target.set(f[0], f[1], f[2] + sz[2] * 0.35); cam.position.set(f[0] + 2.1 * r, f[1] - 2.8 * r, f[2] + sz[2] * 0.35 + 2.0 * r); }
+  ctl.update(); render();
+}
+function upper(arr, t) { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] <= t) lo = m + 1; else hi = m; } return lo; }
+function draw() {
+  if (!S) return;
+  const P = S.path, R = S.robot;
+  beads.count = upper(segEnd, T);
+  let i = Math.min(Math.max(upper(P.t, T) - 1, 0), P.t.length - 2);
+  const u = Math.min(Math.max((T - P.t[i]) / Math.max(P.t[i + 1] - P.t[i], 1e-6), 0), 1);
+  const waiting = P.t[i + 1] - P.t[i] > 5 && P.layer[i + 1] !== P.layer[i] && u < 1;     // the clock is running, the torch is not
+  const uu = waiting ? 0 : u;
+  const tip = [0, 1, 2].map((c) => P.xyz[i][c] + uu * (P.xyz[i + 1][c] - P.xyz[i][c]));
+  const arc = !waiting && P.arc[i] && P.arc[i + 1];
+  torch.position.fromArray(tip); torch.visible = !!arc;
+  let k = Math.min(Math.max(upper(R.t, T) - 1, 0), R.t.length - 2);
+  const v = waiting ? 0 : Math.min(Math.max((T - R.t[k]) / Math.max(R.t[k + 1] - R.t[k], 1e-6), 0), 1);
+  const A = R.joints[k], B = R.joints[k + 1], J = A.map((p, j) => [0, 1, 2].map((c) => p[c] + v * (B[j][c] - p[c])));
+  J[J.length - 1] = tip;                                             // the torch tip follows the path exactly
+  links.forEach((m, j) => place(m, J[j], J[j + 1]));
+  const layer = P.layer[Math.min(i + 1, P.layer.length - 1)] + 1;
+  const hud = $("hud"); hud.innerHTML = "";
+  hud.append(el("b", null, fmtT(T)), document.createTextNode(`layer ${layer} of ${S.layers}`), document.createElement("br"));
+  hud.append(el("span", arc ? "on" : null, arc ? "arc on" : (waiting ? "waiting for the part to cool" : (T >= T1 ? "finished" : "moving, arc off"))));
+  $("clock").textContent = `${fmtT(T)} of ${fmtT(T1)}`;
+  render();
+}
+function tick(now) {
+  if (!playing) return;
+  const dt = Math.min((now - last) / 1000, 0.1); last = now;
+  T += dt * T1 / +$("speed").value;
+  if (T >= T1) { T = T1; playing = false; $("pp").textContent = "Replay"; }
+  $("scrub").value = Math.round(1000 * T / T1); draw();
+  if (playing) requestAnimationFrame(tick);
+}
+$("pp").addEventListener("click", () => {
+  if (!S) return;
+  if (playing) { playing = false; $("pp").textContent = "Play"; return; }
+  if (T >= T1) T = 0;
+  playing = true; $("pp").textContent = "Pause"; last = performance.now(); requestAnimationFrame(tick);
+});
+$("scrub").addEventListener("input", (e) => { if (!S) return; playing = false; $("pp").textContent = "Play"; T = T1 * e.target.value / 1000; draw(); });
+$("view").addEventListener("click", () => S && setView(!wide));
+window.__openwaam = { setTime: (frac) => { if (S) { playing = false; T = T1 * frac; $("scrub").value = Math.round(1000 * frac); draw(); } }, setView: (w) => S && setView(w), ready: () => !!S };
+resize(); render();
+</script>
+</body>
+</html>
