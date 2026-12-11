@@ -16,6 +16,7 @@ PORT="${PORT:-8000}"
 HOME_DIR=/opt/openwaam
 REPO=https://github.com/BaratiLab/openwaam.git
 
+cd /                                              # a folder every user can stand in
 say() { printf '\n== %s\n' "$*"; }
 
 say "Checking the machine"
@@ -34,10 +35,16 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-venv python3-
 say "Getting the code"
 id waam >/dev/null 2>&1 || sudo useradd --system --create-home --home-dir "$HOME_DIR" --shell /usr/sbin/nologin waam
 sudo mkdir -p "$HOME_DIR/jobs"; sudo chown -R waam: "$HOME_DIR"
-if [ -d "$HOME_DIR/src/.git" ]; then sudo -u waam git -C "$HOME_DIR/src" pull --ff-only -q; else sudo -u waam git clone -q "$REPO" "$HOME_DIR/src"; fi
+# the folder belongs to "waam" and may not be readable by the user running this script: every test runs as waam
+if sudo -u waam test -d "$HOME_DIR/src/.git"; then
+  sudo -u waam git -C "$HOME_DIR/src" -c safe.directory="$HOME_DIR/src" pull --ff-only -q
+else
+  sudo rm -rf "$HOME_DIR/src"                      # an unfinished earlier clone
+  sudo -u waam git clone -q "$REPO" "$HOME_DIR/src"
+fi
 
 say "Installing OpenWAAM (compiles pybullet: several minutes)"
-[ -x "$HOME_DIR/venv/bin/pip" ] || sudo -u waam python3 -m venv "$HOME_DIR/venv"
+sudo -u waam test -x "$HOME_DIR/venv/bin/pip" || sudo -u waam python3 -m venv "$HOME_DIR/venv"
 sudo -u waam "$HOME_DIR/venv/bin/pip" install -q --upgrade pip
 sudo -u waam "$HOME_DIR/venv/bin/pip" install -q "$HOME_DIR/src[server]"
 
