@@ -3,6 +3,8 @@
 A browser front end to the planning and build-simulation chain. Someone uploads a part, chooses an alloy, arc
 settings and a robot, and gets the weld beads, the robot motion, the programs and, on request, a simulated build.
 
+A public instance runs at <http://3.139.215.116:8000/> (plain HTTP, shared, one job at a time).
+
 ```bash
 pip install "openwaam[server]"
 openwaam serve                      # http://127.0.0.1:8000
@@ -16,20 +18,32 @@ openwaam serve --host 0.0.0.0 --port 8000 --jobs /var/openwaam_jobs
 2. **Material.** Any alloy of the library (`openwaam materials`).
 3. **Arc settings.** Current, voltage, wire feed, travel speed, wire diameter. They are used as given.
 4. **Machine.** One of the arms the package knows (`openwaam robots`).
-5. **How far to go.** *Plan* takes seconds: slicing, bead size, inverse kinematics along the path, RAPID (ABB arms)
-   and G-code. *Plan and build* adds the part-scale thermal simulation: build time with interpass waits, the
-   thermal-history maps, the defect map and a rough cost. It takes minutes.
+5. **How far to go.**
+    - *Plan* (seconds): slicing, bead size, inverse kinematics along the path, RAPID (ABB arms) and G-code.
+    - *Build* (minutes): adds the part-scale thermal simulation: build time with interpass waits, thermal-history
+      maps, the defect map and a rough cost.
+    - *Full record* (ten minutes or more): adds a melt-pool run of one bead on a coarse grid, a distortion
+      estimate, and the [sealed build record](certification.md) checked against limits the visitor may give.
 
-The page then replays the build in 3-D: beads appear in welding order, the arm follows its solved joint angles, and
-with a simulated build the clock includes the waits.
+The page has four views:
+
+- **Build**: beads appear in welding order, the arm follows its solved joint angles, and with a simulated build the
+  clock includes the waits.
+- **Melt pool** (full record): temperature on a cut along the travel direction and from above, frame by frame, with
+  the melting front and the pool's length, width and depth.
+- **Defect modes** (build, full record): the voxels marked as possible lack of fusion, possible porosity or both,
+  inside a ghost of the part, with the largest regions and their causes.
+- **Record** (full record): every check with its value, limit and result, the seal, and the sealed report itself.
+
+A result can be reopened from its address (`#job=...`) for as long as the server keeps it.
 
 ## What it is, and what it is not
 
 - A photo gives an outline, not depth ([any part from images](generic.md)). The page says so next to the upload.
 - Programs are checked as text and by kinematics only. Collisions are not checked; nothing has run on a controller.
 - The defect map is a screening map with uncalibrated thresholds. Cost uses default rates.
-- The melt-pool model, distortion and the sealed build record are not offered here: they take longer than a shared
-  queue should allow. Use the [command line](certification.md) for those.
+- The melt-pool run of the full record uses a 0.5 mm grid for 3 s so that it fits a shared queue: read its bead
+  size as a check on the plan, not as a measurement. Penetration is under-predicted. Distortion is an order of magnitude.
 
 ## Limits and safety for a public server
 

@@ -35,7 +35,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, .drop:focus-vis
 .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .hint { font-size: 12.5px; color: var(--dim); margin: 6px 0 0; }
 .warn { font-size: 12.5px; color: var(--arc2); margin: 8px 0 0; }
-.seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--rule); border-radius: 3px; overflow: hidden; }
+.seg { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid var(--rule); border-radius: 3px; overflow: hidden; }
 .seg label { margin: 0; padding: 9px 10px; cursor: pointer; background: var(--sheet); color: var(--muted); font-size: 13px; }
 .seg label + label { border-left: 1px solid var(--rule); }
 .seg input { position: absolute; opacity: 0; }
@@ -44,9 +44,33 @@ input:focus-visible, select:focus-visible, button:focus-visible, .drop:focus-vis
 .seg small { display: block; color: var(--dim); font-size: 11.5px; }
 button.go { width: 100%; margin-top: 22px; padding: 13px; background: var(--arc); color: #14100c; border: 0; font: 700 14px var(--sans); letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; border-radius: 3px; }
 button.go:disabled { background: var(--rule); color: var(--dim); cursor: default; }
+.tabs { display: flex; gap: 0; border-bottom: 1px solid var(--rule); background: var(--sheet); }
+.tabs button { background: transparent; border: 0; border-right: 1px solid var(--rule); color: var(--muted); padding: 10px 18px; font: 600 12px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; }
+.tabs button[aria-selected=true] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--arc); background: var(--sheet2); }
+.tabs button:disabled { color: var(--dim); opacity: 0.55; cursor: default; }
+.tabs button small { display: block; font: 11px var(--sans); letter-spacing: 0; text-transform: none; color: var(--dim); margin-top: 2px; }
+#pc { position: absolute; inset: 0; width: 100%; height: 100%; background: #0c1016; }
+.rec { position: absolute; inset: 0; overflow: auto; background: var(--bg); padding: 18px 22px; }
+.rec h3 { margin: 0 0 4px; font-size: 18px; } .rec h3 span { font-weight: 600; }
+.rec p { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+.rec table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+.rec th { text-align: left; font: 600 11.5px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--arc2); padding: 6px 10px 6px 0; border-bottom: 1px solid var(--rule); }
+.rec td { padding: 6px 10px 6px 0; border-bottom: 1px solid #1c2530; vertical-align: top; }
+.rec td.n { font-family: var(--mono); white-space: nowrap; }
+.rec .pass { color: var(--ok); font-weight: 600; } .rec .fail { color: var(--bad); font-weight: 600; } .rec .nj { color: var(--dim); }
+.rec code { font: 12px var(--mono); color: var(--muted); word-break: break-all; }
+.rec iframe { width: 100%; height: 900px; border: 1px solid var(--rule); background: #fff; margin-top: 16px; border-radius: 3px; }
+.legend { position: absolute; left: 16px; bottom: 14px; font: 12.5px var(--mono); color: var(--muted); display: flex; gap: 16px; flex-wrap: wrap; pointer-events: none; }
+.regions { position: absolute; right: 14px; top: 14px; width: 290px; max-height: calc(100% - 60px); overflow: auto; background: rgba(14, 19, 25, 0.86); border: 1px solid var(--rule); border-radius: 3px; padding: 10px 12px; font-size: 12.5px; }
+.regions b { display: block; font: 600 11.5px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--arc2); margin-bottom: 6px; }
+.regions div { border-left: 3px solid var(--rule); padding: 2px 0 2px 9px; margin: 8px 0; color: var(--muted); }
+.regions div strong { display: block; color: var(--ink); font-weight: 600; }
+.regions div em { font-style: normal; color: var(--arc2); }
+@media (max-width: 900px) { .regions { position: static; width: auto; max-height: none; } }
+.legend i { display: inline-block; width: 11px; height: 11px; margin-right: 6px; vertical-align: -1px; }
 [hidden] { display: none !important; }
 
-section.out { padding: 0; display: grid; grid-template-rows: auto auto 1fr; min-width: 0; }
+section.out { padding: 0; display: grid; grid-template-rows: auto auto auto 1fr; min-width: 0; }
 .stage { position: relative; background: radial-gradient(ellipse at 50% 30%, #1a232e, #0c1016 75%); height: min(62vh, 640px); min-height: 380px; border-bottom: 1px solid var(--rule); }
 .stage canvas { display: block; width: 100%; height: 100%; }
 .hud { position: absolute; left: 16px; top: 14px; font: 13px var(--mono); color: var(--muted); pointer-events: none; }
@@ -152,10 +176,22 @@ footer { color: var(--dim); font-size: 12.5px; padding: 0 24px 30px; }
     <legend><i>5</i>How far to go</legend>
     <div class="seg">
       <label><input type="radio" name="level" value="plan" checked>Plan<small>beads, robot, programs · seconds</small></label>
-      <label><input type="radio" name="level" value="build">Plan and build<small>adds the thermal simulation · minutes</small></label>
+      <label><input type="radio" name="level" value="build">Build<small>+ thermal simulation, defect modes · minutes</small></label>
+      <label><input type="radio" name="level" value="full">Full record<small>+ melt pool, distortion, sealed report · 10 min or more</small></label>
     </div>
     <div id="buildopts" hidden>
       <label for="interpass_C">Wait before each layer until the part is below, °C</label><input type="number" id="interpass_C" name="interpass_C" step="10">
+    </div>
+    <div id="fullopts" hidden>
+      <p class="hint" style="margin-top:14px">Your acceptance limits for the record. Leave one empty and its value is recorded but not judged.</p>
+      <div class="two">
+        <div><label for="max_build_time_h">Build time at most, h</label><input type="number" id="max_build_time_h" name="max_build_time_h" min="0" step="0.5" placeholder="not judged"></div>
+        <div><label for="max_distortion_mm">Distortion at most, mm</label><input type="number" id="max_distortion_mm" name="max_distortion_mm" min="0" step="0.1" placeholder="not judged"></div>
+      </div>
+      <div class="two">
+        <div><label for="min_boiling_margin_C">Pool below boiling by, °C</label><input type="number" id="min_boiling_margin_C" name="min_boiling_margin_C" min="0" step="50" placeholder="not judged"></div>
+        <div><label for="max_bead_width_error_pct">Bead width within, %</label><input type="number" id="max_bead_width_error_pct" name="max_bead_width_error_pct" min="0" step="5" placeholder="not judged"></div>
+      </div>
     </div>
   </fieldset>
   <button class="go" id="go" disabled>Plan the build</button>
@@ -163,8 +199,18 @@ footer { color: var(--dim); font-size: 12.5px; padding: 0 24px 30px; }
 </form>
 
 <section class="out">
+  <div class="tabs" role="tablist" id="tabs">
+    <button type="button" role="tab" data-tab="build" aria-selected="true">Build<small>beads and robot</small></button>
+    <button type="button" role="tab" data-tab="pool" aria-selected="false" disabled>Melt pool<small>one bead, resolved</small></button>
+    <button type="button" role="tab" data-tab="defects" aria-selected="false" disabled>Defect modes<small>where and why</small></button>
+    <button type="button" role="tab" data-tab="record" aria-selected="false" disabled>Record<small>checks and sealed report</small></button>
+  </div>
   <div class="stage" id="stage">
     <canvas id="c"></canvas>
+    <canvas id="pc" hidden></canvas>
+    <div class="rec" id="rec" hidden></div>
+    <div class="legend" id="legend" hidden></div>
+    <div class="regions" id="regions" hidden></div>
     <div class="hud" id="hud" hidden></div>
     <div class="empty" id="empty"><div><b>The build appears here</b>Beads are laid in the order the robot welds them. Drag to turn, scroll to zoom.</div></div>
     <div class="status" id="status" hidden></div>
@@ -228,8 +274,9 @@ const drop = $("drop");
 drop.addEventListener("drop", (e) => { const f = e.dataTransfer.files[0]; if (f) { const dt = new DataTransfer(); dt.items.add(f); $("file").files = dt.files; setFile(f); } });
 drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("file").click(); } });
 document.querySelectorAll("input[name=level]").forEach((r) => r.addEventListener("change", () => {
-  const b = document.querySelector("input[name=level]:checked").value === "build";
-  $("buildopts").hidden = !b; $("go").textContent = b ? "Plan and simulate the build" : "Plan the build";
+  const lv = document.querySelector("input[name=level]:checked").value;
+  $("buildopts").hidden = lv === "plan"; $("fullopts").hidden = lv !== "full";
+  $("go").textContent = { plan: "Plan the build", build: "Plan and simulate the build", full: "Run everything and seal the record" }[lv];
 }));
 
 function showStatus(title, line, err) {
@@ -243,31 +290,47 @@ $("f").addEventListener("submit", async (e) => {
   const fd = new FormData($("f"));
   const size = kind === "stl" ? $("size_stl").value : $("size_img").value;
   if (size) fd.set("size_mm", size);
-  for (const k of ["height_mm", "bore_mm"]) if (!fd.get(k)) fd.delete(k);
-  $("go").disabled = true; clearInterval(poll); $("results").hidden = true; $("play").hidden = true; $("hud").hidden = true; clearScene();
+  for (const k of ["height_mm", "bore_mm", "max_build_time_h", "max_distortion_mm", "min_boiling_margin_C", "max_bead_width_error_pct"]) if (!fd.get(k)) fd.delete(k);
+  $("go").disabled = true; clearInterval(poll); $("results").hidden = true; $("play").hidden = true; $("hud").hidden = true; clearScene(); resetTabs();
   showStatus("Uploading", "");
   let r;
   try { r = await fetch("/api/jobs", { method: "POST", body: fd }); } catch (x) { showStatus("The server did not answer", "check your connection and try again", true); $("go").disabled = false; return; }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { showStatus("Not started", typeof j.detail === "string" ? j.detail : "the request was refused", true); $("go").disabled = false; return; }
-  job = j.id; const t0 = Date.now();
+  job = j.id; history.replaceState(null, "", "#job=" + job); watch();
+});
+function watch() {
+  const t0 = Date.now(); clearInterval(poll);
   poll = setInterval(async () => {
     const s = await fetch(`/api/jobs/${job}`).then((x) => x.json()).catch(() => null);
     if (!s) return;
     const el = fmtT((Date.now() - t0) / 1000);
     if (s.state === "queued") showStatus("Waiting for its turn", s.ahead ? `${s.ahead} job${s.ahead > 1 ? "s" : ""} ahead · ${el}` : el);
-    else if (s.state === "running") showStatus({ geometry: "Reading the part", plan: "Planning", results: "Writing the results" }[s.stage] || "Working", `${s.message} · ${el}`);
-    else if (s.state === "failed") { clearInterval(poll); showStatus("This could not be built", s.error, true); $("go").disabled = false; }
-    else if (s.state === "done") { clearInterval(poll); $("go").disabled = false; done(s.result); }
+    else if (s.state === "running") showStatus({ geometry: "Reading the part", plan: "Planning", results: "Writing the results", pool: "Melt pool", distortion: "Distortion", record: "Build record" }[s.stage] || "Working", `${s.message} · ${el}`);
+    else if (s.state === "failed") { clearInterval(poll); showStatus("This could not be built", s.error, true); $("go").disabled = !kind; }
+    else if (s.state === "done") { clearInterval(poll); $("go").disabled = !kind; done(s.result); }
   }, 1000);
-});
+}
+// a result can be reopened from its address for as long as the server keeps it
+const mjob = location.hash.match(/^#job=([0-9a-f]{32})$/);
+if (mjob) { job = mjob[1]; showStatus("Opening the result", ""); fetch(`/api/jobs/${job}`).then((r) => { if (r.ok) watch(); else showStatus("This result is no longer kept", "results are deleted after a day", true); }); }
 
 // ---------------------------------------------------------------- results
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function card(label, value, note, cls) { const v = el("div", "v" + (cls ? " " + cls : "")); v.append(el("small", null, label), el("b", null, value)); if (note) v.append(el("em", null, note)); return v; }
 async function done(res) {
-  const scene = await fetch(`/api/jobs/${job}/files/scene.json`).then((r) => r.json());
+  const get = (f) => fetch(`/api/jobs/${job}/files/${f}`).then((r) => r.ok ? r.json() : null).catch(() => null);
+  const scene = await get("scene.json");
   $("status").hidden = true; loadScene(scene);
+  DEF = res.defects ? await get("defects.json") : null; POOL = res.pool ? await get("pool.json") : null; REC = res.record || null; RES = res;
+  // show the settings this result was made with
+  for (const [k, v] of Object.entries(res.spec || {})) { const e = $(k); if (e && e.tagName !== "FIELDSET" && "value" in e && v !== 0 && typeof v !== "boolean") e.value = String(v); }
+  const lv = document.querySelector(`input[name=level][value=${res.spec.level}]`); if (lv) { lv.checked = true; lv.dispatchEvent(new Event("change")); }
+  hints();
+  if (DEF) buildDefects(DEF);
+  if (REC) buildRecord(res);
+  for (const b of $("tabs").children) b.disabled = { build: false, pool: !POOL, defects: !DEF, record: !REC }[b.dataset.tab];
+  showTab("build");
   const R = $("results"); R.innerHTML = ""; R.hidden = false;
   const g = el("div", "verdicts"); const p = res.plan, rb = res.robot, th = res.thermal;
   g.append(card("Part", res.part.size_mm.map((v) => Math.round(v)).join(" × ") + " mm", `${res.part.volume_cm3} cm³ · ${res.part.mass_kg} kg of ${res.material}`));
@@ -280,6 +343,9 @@ async function done(res) {
     g.append(card("Arc energy", `${th.energy_kwh} kWh`, `thermal grid ${th.voxel_mm} mm`));
     if (res.cost) g.append(card("Cost, rough", `${Math.round(res.cost.total)} ${res.cost.currency}`, `wire ${Math.round(res.cost.wire)} · machine and labour ${Math.round(res.cost.machine + res.cost.labour)}`));
   }
+  if (res.pool) g.append(card("Melt pool bead", `${res.pool.bead_width_mm} × ${res.pool.bead_height_mm} mm`, `planned ${p.bead_width_mm} × ${p.layer_height_mm} · hottest ${res.pool.peak_temperature_C} °C`));
+  if (res.distortion) g.append(card("Distortion, rough", `${res.distortion.max_displacement_mm.toFixed(2)} mm`, `plate bow ${res.distortion.plate_bow_mm.toFixed(2)} mm · order of magnitude`));
+  if (res.record) g.append(card("Build record", res.record.failed.length ? `${res.record.failed.length} check${res.record.failed.length > 1 ? "s" : ""} failed` : "meets the limits", `${res.record.checks.filter((c) => c.result === "pass").length} pass · ${res.record.not_evaluated.length} not judged`, res.record.failed.length ? "bad" : "ok"));
   R.append(g);
   const notes = el("ul", "notes");
   res.warnings.forEach((w) => notes.append(el("li", "w", w)));
@@ -290,8 +356,8 @@ async function done(res) {
   if (res.cost) notes.append(el("li", null, "Cost uses default rates and leaves out the plate, heat treatment, machining and inspection."));
   R.append(el("h2", null, "Read this first"), notes);
   R.append(el("h2", null, "Files"));
-  const dl = el("div", "dl"); const names = { "part.gcode": "G-code", "part.mod": "ABB RAPID", "part.stl": "part as built (STL)", "defect_regions.csv": "defect regions (CSV)" };
-  for (const f of res.files) if (names[f]) { const a = el("a", null, names[f] + " "); a.href = `/api/jobs/${job}/files/${f}`; a.append(el("small", null, f)); dl.append(a); }
+  const dl = el("div", "dl"); const names = { "report.html": "build record (HTML)", "record.json": "sealed record (JSON)", "part.gcode": "G-code", "part.mod": "ABB RAPID", "part.stl": "part as built (STL)", "defect_regions.csv": "defect regions (CSV)", "defect_map.vtk": "defect map (ParaView)" };
+  for (const f of Object.keys(names)) if (res.files.includes(f)) { const a = el("a", null, names[f] + " "); a.href = `/api/jobs/${job}/files/${f}`; a.append(el("small", null, f)); dl.append(a); }
   R.append(dl);
   if (th) {
     R.append(el("h2", null, "Thermal history and defect map"));
@@ -319,7 +385,7 @@ function render() { renderer.render(scene3, cam); }
 function resize() { const w = canvas.clientWidth, h = canvas.clientHeight; if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(h * renderer.getPixelRatio())) { renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); } }
 new ResizeObserver(() => { resize(); render(); }).observe(canvas);
 ctl.addEventListener("change", render);
-function clearScene() { while (world.children.length) { const o = world.children.pop(); o.traverse?.((x) => { x.geometry?.dispose(); x.material?.dispose?.(); }); } S = null; beads = null; links = []; playing = false; render(); }
+function clearScene() { while (world.children.length) { const o = world.children.pop(); o.traverse?.((x) => { x.geometry?.dispose(); x.material?.dispose?.(); }); } if (typeof defGroup !== "undefined" && defGroup) { scene3.remove(defGroup); defGroup.traverse((x) => { x.geometry?.dispose(); x.material?.dispose?.(); }); defGroup = null; } S = null; beads = null; links = []; playing = false; render(); }
 const layerColor = (k, n) => new THREE.Color().setHSL(0.58 - 0.5 * (n > 1 ? k / (n - 1) : 0), 0.62, 0.56);
 function cyl(r, color) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 14), new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.2 })); world.add(m); return m; }
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
@@ -397,13 +463,138 @@ function tick(now) {
 }
 $("pp").addEventListener("click", () => {
   if (!S) return;
+  if (TAB === "pool" && POOL) {
+    if (poolPlaying) { poolPlaying = false; $("pp").textContent = "Play"; return; }
+    if (PF >= POOL.frames.length - 1) PF = 0;
+    poolPlaying = true; $("pp").textContent = "Pause"; poolLast = 0; requestAnimationFrame(poolTick); return;
+  }
   if (playing) { playing = false; $("pp").textContent = "Play"; return; }
   if (T >= T1) T = 0;
   playing = true; $("pp").textContent = "Pause"; last = performance.now(); requestAnimationFrame(tick);
 });
-$("scrub").addEventListener("input", (e) => { if (!S) return; playing = false; $("pp").textContent = "Play"; T = T1 * e.target.value / 1000; draw(); });
+$("scrub").addEventListener("input", (e) => {
+  if (!S) return; playing = false; poolPlaying = false; $("pp").textContent = "Play";
+  if (TAB === "pool" && POOL) { PF = Math.round((POOL.frames.length - 1) * e.target.value / 1000); drawPool(); return; }
+  T = T1 * e.target.value / 1000; draw();
+});
 $("view").addEventListener("click", () => S && setView(!wide));
-window.__openwaam = { setTime: (frac) => { if (S) { playing = false; T = T1 * frac; $("scrub").value = Math.round(1000 * frac); draw(); } }, setView: (w) => S && setView(w), ready: () => !!S };
+// ---------------------------------------------------------------- tabs
+let TAB = "build", DEF = null, POOL = null, REC = null, RES = null, defGroup = null, PF = 0, poolPlaying = false, poolLast = 0;
+function resetTabs() { DEF = POOL = REC = RES = null; defGroup = null; for (const b of $("tabs").children) { b.disabled = b.dataset.tab !== "build"; } showTab("build"); }
+function showTab(t) {
+  TAB = t; playing = false; poolPlaying = false; $("pp").textContent = "Play";
+  for (const b of $("tabs").children) b.setAttribute("aria-selected", b.dataset.tab === t);
+  $("c").hidden = !(t === "build" || t === "defects"); $("pc").hidden = t !== "pool"; $("rec").hidden = t !== "record";
+  $("legend").hidden = t !== "defects"; $("regions").hidden = t !== "defects"; $("hud").hidden = !S || t === "record";
+  $("play").hidden = !S || t === "defects" || t === "record"; $("speed").hidden = t !== "build"; $("view").hidden = t !== "build";
+  world.visible = t === "build"; if (defGroup) defGroup.visible = t === "defects";
+  if (t === "build" && S) { $("scrub").value = Math.round(1000 * T / T1); setView(wide); draw(); }
+  if (t === "defects" && DEF) viewDefects();
+  if (t === "pool" && POOL) { PF = POOL.frames.length - 1; $("scrub").value = 1000; drawPool(); }
+}
+$("tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b && !b.disabled) showTab(b.dataset.tab); });
+
+// ---------------------------------------------------------------- defect modes: marked voxels inside a ghost of the part
+const MODE = { lack_of_fusion: [0xf2681f, "possible lack of fusion"], porosity: [0x2f7cf0, "possible porosity"], both: [0xb04ee0, "both"] };
+function buildDefects(d) {
+  defGroup = new THREE.Group(); scene3.add(defGroup); defGroup.visible = false;
+  const h = d.voxel_mm, box = new THREE.BoxGeometry(h, h, h), M = new THREE.Matrix4();
+  const add = (pts, mat, s) => { if (!pts.length) return; const m = new THREE.InstancedMesh(box, mat, pts.length); pts.forEach((p, i) => { M.makeScale(s, s, s); M.setPosition((p[0] - d.shape[0] / 2) * h, (p[1] - d.shape[1] / 2) * h, p[2] * h); m.setMatrixAt(i, M); }); defGroup.add(m); };
+  add(d.shell, new THREE.MeshStandardMaterial({ color: 0x9aa6b3, transparent: true, opacity: 0.13, depthWrite: false, roughness: 0.9 }), 1);
+  for (const k of Object.keys(MODE)) add(d.modes[k], new THREE.MeshStandardMaterial({ color: MODE[k][0], roughness: 0.6 }), 0.92);
+  const RG = $("regions"); RG.innerHTML = ""; RG.append(el("b", null, d.regions.length ? "Largest regions" : "No connected regions"));
+  d.regions.slice(0, 8).forEach((r, i) => {
+    const row = el("div"); row.style.borderLeftColor = "#" + (MODE[r.type] || MODE.both)[0].toString(16).padStart(6, "0");
+    const lay = r.layers[0] === r.layers[1] ? `layer ${r.layers[0] + 1}` : `layers ${r.layers[0] + 1} to ${r.layers[1] + 1}`;
+    row.append(el("strong", null, `${i + 1}. ${r.type.replace(/_/g, " ")}`), document.createTextNode(`${(r.volume_mm3 / 1000).toFixed(2)} cm³ · ${lay}`), document.createElement("br"), el("em", null, "cause: " + r.cause));
+    RG.append(row);
+  });
+  const L = $("legend"); L.innerHTML = "";
+  for (const k of Object.keys(MODE)) { const sp = el("span"); const i = el("i"); i.style.background = "#" + MODE[k][0].toString(16).padStart(6, "0"); sp.append(i, document.createTextNode(`${MODE[k][1]}: ${(100 * d.counts[k] / d.part_voxels).toFixed(1)} % of the part`)); L.append(sp); }
+}
+function viewDefects() {
+  const d = DEF, h = d.voxel_mm, r = Math.max(d.shape[0], d.shape[1], d.shape[2]) * h;
+  ctl.target.set(0, 0, d.shape[2] * h * 0.45); cam.position.set(1.25 * r, -1.7 * r, d.shape[2] * h * 0.45 + 1.0 * r); ctl.update();
+  const hud = $("hud"); hud.innerHTML = ""; hud.hidden = false;
+  hud.append(el("b", null, "Defect modes"), document.createTextNode(`${RES.defects.regions} connected regions · ${h} mm voxels`), document.createElement("br"), el("span", null, "screening map, thresholds not calibrated"));
+  render();
+}
+
+// ---------------------------------------------------------------- melt pool: frames of temperature on two cuts
+const PAL = (() => { const stops = [[0, [10, 8, 30]], [0.25, [84, 15, 110]], [0.5, [187, 55, 84]], [0.75, [249, 142, 9]], [1, [252, 255, 164]]], out = new Uint8Array(256 * 3);
+  for (let i = 0; i < 256; i++) { const u = i / 255; let a = 0; while (a < stops.length - 2 && u > stops[a + 1][0]) a++; const f = (u - stops[a][0]) / (stops[a + 1][0] - stops[a][0]); for (let c = 0; c < 3; c++) out[3 * i + c] = stops[a][1][c] + f * (stops[a + 1][1][c] - stops[a][1][c]); } return out; })();
+const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+function field(ctx, data, nx, ny, x0, y0, cell, qliq, mirror) {
+  const img = ctx.createImageData(nx, ny * (mirror ? 2 : 1)), H = img.height;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const v = data[j * nx + i], rows = mirror ? [ny - 1 - j, ny + j] : [j];
+    for (const r of rows) { const o = 4 * (r * nx + i); if (v === 0) { img.data[o] = 18; img.data[o + 1] = 24; img.data[o + 2] = 32; } else { img.data[o] = PAL[3 * v]; img.data[o + 1] = PAL[3 * v + 1]; img.data[o + 2] = PAL[3 * v + 2]; } img.data[o + 3] = 255; }
+  }
+  const off = new OffscreenCanvas(nx, H); off.getContext("2d").putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = false; ctx.drawImage(off, x0, y0, nx * cell, H * cell);
+  // the melting front: edges between liquid and not-liquid cells
+  ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.beginPath();
+  const liq = (i, r) => { if (i < 0 || i >= nx || r < 0 || r >= H) return false; const j = mirror ? (r < ny ? ny - 1 - r : r - ny) : r; return data[j * nx + i] >= qliq; };
+  for (let r = 0; r < H; r++) for (let i = 0; i < nx; i++) if (liq(i, r)) {
+    if (!liq(i + 1, r)) { ctx.moveTo(x0 + (i + 1) * cell, y0 + r * cell); ctx.lineTo(x0 + (i + 1) * cell, y0 + (r + 1) * cell); }
+    if (!liq(i - 1, r)) { ctx.moveTo(x0 + i * cell, y0 + r * cell); ctx.lineTo(x0 + i * cell, y0 + (r + 1) * cell); }
+    if (!liq(i, r + 1)) { ctx.moveTo(x0 + i * cell, y0 + (r + 1) * cell); ctx.lineTo(x0 + (i + 1) * cell, y0 + (r + 1) * cell); }
+    if (!liq(i, r - 1)) { ctx.moveTo(x0 + i * cell, y0 + r * cell); ctx.lineTo(x0 + (i + 1) * cell, y0 + r * cell); }
+  }
+  ctx.stroke();
+}
+function drawPool() {
+  const P = POOL, cv = $("pc"), dpr = Math.min(devicePixelRatio, 2), W = cv.clientWidth, Hh = cv.clientHeight;
+  if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(Hh * dpr); }
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = "#0c1016"; ctx.fillRect(0, 0, W, Hh);
+  const [nx, ny, nz] = P.shape, f = P.frames[PF], [lo, hi] = P.T_range_C, qliq = Math.ceil(1 + 254 * (P.liquidus_C - lo) / (hi - lo));
+  const rowsTop = ny * (P.half_width ? 2 : 1), padL = 24, barW = 86;
+  const cell = Math.max(2, Math.floor(Math.min((W - padL - barW - 24) / nx, (Hh - 200) / (nz + rowsTop))));
+  const x0 = padL, y1 = 118, y2 = y1 + nz * cell + 44;
+  ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#93a1b0";
+  ctx.fillText("cut along the travel direction, under the arc  (travel →)", x0, y1 - 8);
+  field(ctx, b64(f.side), nx, nz, x0, y1, cell, qliq, false);
+  ctx.fillStyle = "#93a1b0"; ctx.fillText("seen from above: hottest metal in each column", x0, y2 - 8);
+  field(ctx, b64(f.top), nx, ny, x0, y2, cell, qliq, P.half_width);
+  // the arc
+  const ax = x0 + f.torch_x / P.h_mm * cell; ctx.strokeStyle = "#ffa45c"; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(ax, y1 - 2); ctx.lineTo(ax, y1 + nz * cell); ctx.stroke(); ctx.setLineDash([]);
+  // scale bar 5 mm
+  const sb = 5 / P.h_mm * cell, yb = y2 + rowsTop * cell + 18; ctx.strokeStyle = "#e8edf2"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x0, yb); ctx.lineTo(x0 + sb, yb); ctx.stroke(); ctx.fillStyle = "#93a1b0"; ctx.fillText("5 mm", x0 + sb + 8, yb + 4);
+  ctx.fillText("white line: melting front · " + P.note, x0 + sb + 70, yb + 4);
+  // colour bar
+  const bx = x0 + nx * cell + 28, bh = Math.min(220, nz * cell + rowsTop * cell);
+  for (let k = 0; k < bh; k++) { const v = 1 + Math.round(254 * (1 - k / bh)); ctx.fillStyle = `rgb(${PAL[3 * v]},${PAL[3 * v + 1]},${PAL[3 * v + 2]})`; ctx.fillRect(bx, y1 + k, 12, 1.5); }
+  ctx.fillStyle = "#93a1b0"; ctx.fillText(`${hi} °C`, bx + 18, y1 + 8); ctx.fillText(`${lo} °C`, bx + 18, y1 + bh); ctx.fillStyle = "#e8edf2"; const yl = y1 + bh * (1 - (P.liquidus_C - lo) / (hi - lo)); ctx.fillRect(bx - 3, yl, 18, 1.5); ctx.fillText(`melts ${P.liquidus_C}`, bx + 18, yl + 4);
+  const s = P.series, hud = $("hud"); hud.innerHTML = ""; hud.hidden = false;
+  hud.append(el("b", null, `${(1000 * P.t[PF]).toFixed(0)} ms`), document.createTextNode(`pool ${s.length_mm[PF]} long, ${s.width_mm[PF]} wide, ${s.depth_mm[PF]} deep (mm)`), document.createElement("br"), el("span", "on", `hottest metal ${s.peak_C[PF]} °C · ${P.material}, ${P.h_mm} mm grid`));
+  $("clock").textContent = `${(1000 * P.t[PF]).toFixed(0)} of ${(1000 * P.t[P.t.length - 1]).toFixed(0)} ms`;
+}
+function poolTick(now) {
+  if (!poolPlaying) return;
+  if (now - poolLast > 110) { poolLast = now; PF++; if (PF >= POOL.frames.length) { PF = POOL.frames.length - 1; poolPlaying = false; $("pp").textContent = "Replay"; } $("scrub").value = Math.round(1000 * PF / (POOL.frames.length - 1)); drawPool(); }
+  if (poolPlaying) requestAnimationFrame(poolTick);
+}
+new ResizeObserver(() => { if (TAB === "pool" && POOL) drawPool(); }).observe($("pc"));
+
+// ---------------------------------------------------------------- the record: checks, seal, and the sealed report itself
+const UNIT = (c) => { const v = c.value; if (v == null) return "–"; if (c.id === "robot_reach") return v === 0 ? "yes" : "no"; if (c.unit === "fraction") return (100 * v).toFixed(1) + " %"; if (c.unit === "s") return fmtT(v); if (c.unit === "mm3") return (v / 1000).toFixed(1) + " cm³"; if (c.unit === "C") return Math.round(v) + " °C"; if (c.unit === "mm") return v.toFixed(2) + " mm"; return typeof v === "number" ? String(+v.toPrecision(3)) : String(v); };
+function buildRecord(res) {
+  const R = res.record, box = $("rec"); box.innerHTML = "";
+  const h = el("h3"); h.append(document.createTextNode("Verdict: "), el("span", R.failed.length ? "fail" : "pass", R.verdict)); box.append(h);
+  box.append(el("p", null, "A check with a limit passes or fails. A check without one is recorded and not judged. This is a record of a simulation, not a certificate."));
+  const t = el("table"), hr = el("tr"); ["check", "value", "limit", "result"].forEach((x) => hr.append(el("th", null, x))); t.append(hr);
+  for (const c of R.checks) {
+    const tr = el("tr"), lim = c.limit == null ? "none set" : (c.id === "robot_reach" ? "required" : UNIT({ ...c, value: c.limit }));
+    tr.append(el("td", null, c.description), el("td", "n", UNIT(c)), el("td", "n", lim), el("td", c.result === "pass" ? "pass" : (c.result === "fail" ? "fail" : "nj"), c.result === "not evaluated" ? "not judged" : c.result));
+    t.append(tr);
+  }
+  box.append(t);
+  const pz = el("p"); pz.style.marginTop = "14px"; pz.append(document.createTextNode(`Sealed: ${R.files_hashed} files hashed, SHA-256 `), el("code", null, R.seal)); box.append(pz);
+  const a = el("a", null, "Open the full report in a new tab"); a.href = `/api/jobs/${job}/files/report.html`; a.target = "_blank"; a.rel = "noopener"; box.append(a);
+  const fr = el("iframe"); fr.src = `/api/jobs/${job}/files/report.html`; fr.title = "Build record"; fr.setAttribute("sandbox", ""); fr.loading = "lazy"; box.append(fr);
+}
+
+window.__openwaam = { showTab: (t) => showTab(t), poolFrame: (i) => { if (POOL) { PF = Math.max(0, Math.min(POOL.frames.length - 1, i)); drawPool(); } }, setTime: (frac) => { if (S) { playing = false; T = T1 * frac; $("scrub").value = Math.round(1000 * frac); draw(); } }, setView: (w) => S && setView(w), ready: () => !!S };
 resize(); render();
 </script>
 </body>

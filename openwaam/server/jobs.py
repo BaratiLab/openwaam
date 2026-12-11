@@ -17,7 +17,7 @@ from ..robot import ARMS
 MAX_SIZE_M = 0.5            # largest part dimension the server accepts
 MIN_SIZE_M = 0.01
 UNITS = {"mm": 1e-3, "cm": 1e-2, "m": 1.0, "in": 0.0254}
-LEVELS = ("plan", "build")
+LEVELS = ("plan", "build", "full")
 IMAGE_KINDS = ("auto", "extrude", "revolve")
 WIRES_MM = (0.8, 0.9, 1.0, 1.2, 1.6)
 STL_EXT, IMAGE_EXT = (".stl",), (".png", ".jpg", ".jpeg", ".webp", ".bmp")
@@ -51,7 +51,8 @@ def _choice(form, name, default, allowed):
 class JobSpec:
     material: str = "ER70S-6"
     arm: str = "abb_irb2600"
-    level: str = "plan"                 # 'plan': beads, robot, programs.  'build': also the thermal simulation of the build
+    level: str = "plan"                 # 'plan': beads, robot, programs. 'build': + thermal simulation, defect modes.
+                                        # 'full': + a melt-pool run, distortion and the sealed build record
     current: float = 164.0              # A
     voltage: float = 17.8               # V
     wire_feed: float = 4.0              # m/min
@@ -64,6 +65,11 @@ class JobSpec:
     height_mm: float = 0.0              # extrusion height for a photo seen from above (0: a fifth of its size)
     bore_mm: float = 0.0                # bore diameter of a round part seen from the side
     reorient: bool = True               # choose the build direction with the least overhang
+    # acceptance limits for the build record of level 'full'; 0 means: record the value, do not judge it
+    max_build_time_h: float = 0.0
+    max_distortion_mm: float = 0.0
+    min_boiling_margin_C: float = 0.0
+    max_bead_width_error_pct: float = 0.0
 
     @classmethod
     def from_form(cls, form) -> "JobSpec":
@@ -84,7 +90,17 @@ class JobSpec:
             height_mm=_number(form, "height_mm", d.height_mm, 0, 1e3 * MAX_SIZE_M, "mm"),
             bore_mm=_number(form, "bore_mm", d.bore_mm, 0, 1e3 * MAX_SIZE_M, "mm"),
             reorient=str(form.get("reorient", "true")).lower() not in ("0", "false", "no", "off"),
+            max_build_time_h=_number(form, "max_build_time_h", 0, 0, 1000, "h"),
+            max_distortion_mm=_number(form, "max_distortion_mm", 0, 0, 1000, "mm"),
+            min_boiling_margin_C=_number(form, "min_boiling_margin_C", 0, 0, 5000, "°C"),
+            max_bead_width_error_pct=_number(form, "max_bead_width_error_pct", 0, 0, 1000, "%"),
         )
+
+    def criteria(self):
+        from ..certify import AcceptanceCriteria
+        pos = lambda v, k=1.0: (v * k) if v > 0 else None
+        return AcceptanceCriteria(max_build_time_s=pos(self.max_build_time_h, 3600.0), max_distortion_mm=pos(self.max_distortion_mm),
+                                  min_boiling_margin_C=pos(self.min_boiling_margin_C), max_bead_width_error=pos(self.max_bead_width_error_pct, 0.01))
 
     def process(self) -> Process:
         return Process(current=self.current, voltage=self.voltage, wire_feed_speed=self.wire_feed / 60.0,
@@ -184,7 +200,8 @@ def _thermal_voxel(part):
 
 
 # ---------------------------------------------------------------------------------------------------- the run
-def run_job(spec: JobSpec, outdir, input_name: str, progress=None, max_size_m: float = MAX_SIZE_M, max_weld_m: float = 600.0) -> dict:
+def run_job(spec: JobSpec, outdir, input_name: str, progress=None, max_size_m: float = MAX_SIZE_M, max_weld_m: float = 600.0,
+            pool_options: dict | None = None) -> dict:
     """Plan (and, for level 'build', simulate) the uploaded part. Writes the programs, result.json and scene.json into outdir."""
     from ..workflow import get_arm, run_part
     outdir = str(outdir)
@@ -197,7 +214,7 @@ def run_job(spec: JobSpec, outdir, input_name: str, progress=None, max_size_m: f
         raise SpecError(f"size_mm: this part needs about {length:.0f} m of bead with these settings, more than the {max_weld_m:.0f} m "
                         "this server plans; make it smaller or the bead larger")
     say("plan", "slicing into beads and solving the robot motion")
-    thermal = spec.level == "build"
+    thermal = spec.level in ("build", "full")
     if thermal:
         say("plan", "planning, then simulating the build layer by layer (this is the long step)")
     plan, model, rep = run_part(part, mat, proc, outdir, voxel=_thermal_voxel(part), interpass_temperature=spec.interpass_C + 273.15,
@@ -229,7 +246,39 @@ def run_job(spec: JobSpec, outdir, input_name: str, progress=None, max_size_m: f
         if "cost" in report:
             c = report["cost"]
             res["cost"] = {k: (round(v, 2) if isinstance(v, float) else v) for k, v in c.items() if not isinstance(v, (dict, list))}
-    res["files"] = sorted(f for f in os.listdir(outdir) if f.split(".")[-1] in ("gcode", "mod", "stl", "png", "csv") and not f.startswith("input"))
+    if thermal:
+        from ..defects import criteria_for, defect_map
+        dm = defect_map(model.fields(), criteria_for(mat.name))
+        json.dump(_defect_modes(dm), open(os.path.join(outdir, "defects.json"), "w"), separators=(",", ":"))
+        res["defects"] = dict(regions=len(dm.regions), **{k: v for k, v in dm.summary().items() if k in ("lack_of_fusion", "porosity")})
+    if spec.level == "full":
+        say("pool", "resolving the melt pool of one bead")
+        pool, frames = _melt_pool(mat, proc, plan, spec, **(pool_options or {}))
+        json.dump(frames, open(os.path.join(outdir, "pool.json"), "w"), separators=(",", ":"))
+        b = pool["bead_mm"]
+        res["pool"] = dict(bead_width_mm=round(b["width"], 2), bead_height_mm=round(b["height"], 2), penetration_mm=round(b["penetration"], 2),
+                           peak_temperature_C=round(pool["peak_temperature_C"]), boiling_margin_C=round(pool["boiling_margin_C"]),
+                           dilution=round(pool["dilution"], 3), touches_domain=bool(pool.get("touches_domain")), grid_mm=pool["grid_mm"],
+                           time_s=pool["time_s"], note=pool.get("note", ""))
+        say("distortion", "estimating distortion after release")
+        dist = None
+        try:
+            from ..partscale import estimate_distortion
+            dist = estimate_distortion(model, setting="isotropic", clamp="bottom")
+            res["distortion"] = dict(max_displacement_mm=round(1e3 * dist["max_displacement"], 3), plate_bow_mm=round(1e3 * dist["substrate_bow"], 3),
+                                     loose_elements=int(dist.get("loose_elements", 0)), confidence=str(dist.get("confidence", "")))
+        except Exception as e:                                  # the record is still written, with distortion not evaluated
+            res["warnings"].append(f"distortion could not be estimated ({type(e).__name__})")
+        say("record", "checking against the limits and sealing the record")
+        from ..certify import build_record
+        rec = build_record(plan, model, dm, mat, outdir, criteria=spec.criteria(), distortion=dist, part_id=os.path.basename(outdir)[:12],
+                           operator="openwaam web server", interpass_limit=spec.interpass_C + 273.15, pools=[pool])
+        seal = rec.get("seal") or {}
+        res["record"] = dict(verdict=rec["verdict"], failed=list(rec["failed_checks"]), not_evaluated=list(rec["not_evaluated"]),
+                             checks=[dict(id=c["id"], description=c.get("description", c["id"]), value=c["value"], limit=c["limit"],
+                                          unit=c.get("unit", ""), result=c["result"]) for c in rec["checks"]],
+                             seal=seal.get("digest", "") if isinstance(seal, dict) else str(seal), files_hashed=len(rec.get("files", [])))
+    res["files"] = sorted(f for f in os.listdir(outdir) if (f.split(".")[-1] in ("gcode", "mod", "stl", "png", "csv", "vtk") or f in ("report.html", "record.json")) and not f.startswith("input"))
     json.dump(_scene(plan, model, spec), open(os.path.join(outdir, "scene.json"), "w"), separators=(",", ":"))
     json.dump(res, open(os.path.join(outdir, "result.json"), "w"), indent=1, default=float)
     return res
@@ -266,3 +315,73 @@ def _scene(plan, model, spec, max_points=9000, max_frames=240):
         robot=dict(name=arm.name, t=np.round(tb[fi], 2).tolist(), joints=joints),
         waits=[round(waits.get(k, 0.0), 1) for k in range(int(tr.layer.max()) + 1)],
     )
+
+
+def _defect_modes(dm, max_voxels=60000):
+    """What the page draws of the defect map: the part's outer voxels, and the marked voxels by mode. Indices, not metres."""
+    f = dm.fields
+    born = np.asarray(f["born"], bool)
+    pad = np.pad(born, 1)
+    inner = np.ones_like(born)
+    for ax in range(3):
+        for sh in (1, -1):
+            inner &= np.roll(pad, sh, ax)[1:-1, 1:-1, 1:-1]
+    kind = np.asarray(dm.kind)
+
+    def pts(mask):
+        idx = np.argwhere(mask)
+        if len(idx) > max_voxels:
+            idx = idx[:: int(np.ceil(len(idx) / max_voxels))]
+        return idx.astype(int).tolist()
+
+    modes = {"lack_of_fusion": born & (kind == 1), "porosity": born & (kind == 2), "both": born & (kind == 3)}
+    shown = {k: pts(v) for k, v in modes.items()}
+    regions = [dict(type=r["type"], volume_mm3=round(float(r["volume_mm3"]), 1), layers=[int(v) for v in r["layers"]], cause=r.get("cause", ""),
+                    centroid_mm=[round(float(v), 1) for v in r.get("centroid_mm", r.get("centroid", [0, 0, 0]))]) for r in dm.regions[:12]]
+    return dict(voxel_mm=round(1e3 * float(np.asarray(f["d"]).ravel()[0]), 3), shape=list(born.shape), part_voxels=int(born.sum()),
+                shell=pts(born & ~inner), modes=shown, counts={k: len(v) for k, v in shown.items()}, regions=regions,
+                note="Screening map: thresholds are not calibrated against sectioned builds. Possible porosity follows the part-scale "
+                     "model's overheated pool and is not a prediction.")
+
+
+def _melt_pool(mat, proc, plan, spec, h=0.5e-3, t_end=3.0, frames=60):
+    """One bead on metal at the interpass temperature, on a coarse grid: the evidence block for the record, and frames for the page."""
+    import base64
+    from ..certify import pool_evidence
+    from ..meltpool import MeltPoolConfig, MeltPoolSim
+    w = float(plan.bead.width)
+    cfg = MeltPoolConfig(lx=max(30e-3, 5e-3 + proc.travel_speed * t_end + 12e-3), ly=max(8e-3, 1.1 * w), lz=10e-3, h=h, substrate_thickness=5e-3,
+                         torch_x0=5e-3, T_initial=spec.interpass_C + 273.15)
+    sim = MeltPoolSim(mat, proc, cfg)
+    T_boil = float(getattr(mat, "T_boil", getattr(mat, "T_boiling", mat.T_liquidus + 1300.0)))
+    lo, hi = float(cfg.T_initial), T_boil
+    out, hist, series = [], [], dict(length_mm=[], width_mm=[], depth_mm=[], peak_C=[])
+    times = []
+
+    def snap(s_):
+        T = np.asarray(s_.interior(s_.T)); a = np.asarray(s_.interior(s_.alpha))
+        metal = a > 0.5
+        q = np.clip(1 + 254 * (T - lo) / (hi - lo), 1, 255).astype(np.uint8)
+        q[~metal] = 0                                                       # 0 = shielding gas
+        side = q[:, 0, :]                                                   # the symmetry plane under the arc: x, z
+        top = np.where(metal, q, 0).max(axis=2)                             # hottest metal in each column: x, y
+        d = s_.pool_dimensions()
+        hist.append((float(s_.t), float(d["length"])))
+        times.append(round(float(s_.t), 4))
+        series["length_mm"].append(round(1e3 * float(d["length"]), 2)); series["width_mm"].append(round(1e3 * float(d["width"]), 2))
+        series["depth_mm"].append(round(1e3 * float(d["depth"]), 2))
+        series["peak_C"].append(round(float(np.nanmax(np.where(metal, T, np.nan))) - 273.15))
+        out.append(dict(side=base64.b64encode(np.ascontiguousarray(side.T[::-1]).tobytes()).decode(),      # rows from the top down
+                        top=base64.b64encode(np.ascontiguousarray(top.T).tobytes()).decode(),
+                        torch_x=round(1e3 * float(s_.torch_position()[0]), 2)))
+
+    sim.run(t_end, callback=snap, callback_dt=t_end / frames, verbose=False)
+    if not times or times[-1] < sim.t - 1e-9:
+        snap(sim)
+    pool = pool_evidence(sim, "one bead on metal at the interpass temperature, coarse grid", float(plan.layer_height), w, None, hist)
+    nx, ny, nz = np.asarray(sim.interior(sim.T)).shape
+    data = dict(shape=[int(nx), int(ny), int(nz)], h_mm=round(1e3 * h, 3), t=times, frames=out, series=series,
+                T_range_C=[round(lo - 273.15), round(hi - 273.15)], liquidus_C=round(mat.T_liquidus - 273.15), solidus_C=round(mat.T_solidus - 273.15),
+                half_width=bool(cfg.symmetry_y), material=mat.name,
+                note="Coarse grid for speed. Penetration is under-predicted: the model has no plasma jet.")
+    return pool, data

@@ -31,7 +31,7 @@ from .jobs import IMAGE_KINDS, UNITS, WIRES_MM, JobSpec, SpecError, check_upload
 from .worker import write_status
 
 STATIC = os.path.join(os.path.dirname(__file__), "static")
-SERVED = ("gcode", "mod", "stl", "png", "csv", "json")
+SERVED = ("gcode", "mod", "stl", "png", "csv", "json", "html", "vtk")
 
 
 @dataclass
@@ -49,6 +49,7 @@ def create_app(workdir="openwaam_jobs", limits: Limits | None = None) -> FastAPI
     limits = limits or Limits()
     workdir = os.path.abspath(str(workdir)); os.makedirs(workdir, exist_ok=True)
     app = FastAPI(title="OpenWAAM", docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.workdir = workdir
     q: "queue.Queue[str]" = queue.Queue()
     recent = defaultdict(deque)                         # client address -> submission times
     lock = threading.Lock()
@@ -203,7 +204,11 @@ def create_app(workdir="openwaam_jobs", limits: Limits | None = None) -> FastAPI
         p = os.path.join(d, name)
         if not os.path.isfile(p):
             raise HTTPException(404, "no such file")
-        return FileResponse(p, filename=name if name.rsplit(".", 1)[-1] in ("gcode", "mod", "stl", "csv") else None)
+        # a report is a page made by this server: it may be shown, but never run scripts or reach anything
+        headers = {"X-Content-Type-Options": "nosniff"}
+        if name.endswith(".html"):
+            headers["Content-Security-Policy"] = "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'"
+        return FileResponse(p, filename=name if name.rsplit(".", 1)[-1] in ("gcode", "mod", "stl", "csv", "vtk") else None, headers=headers)
 
     return app
 

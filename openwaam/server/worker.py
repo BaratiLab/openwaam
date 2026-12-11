@@ -30,7 +30,7 @@ def main(jobdir):
     try:
         spec = JobSpec(**job["spec"])
         run_job(spec, jobdir, job["input"], progress=lambda stage, message: write_status(jobdir, stage=stage, message=message),
-                max_size_m=job.get("max_size_m", 0.5), max_weld_m=job.get("max_weld_m", 600.0))
+                max_size_m=job.get("max_size_m", 0.5), max_weld_m=job.get("max_weld_m", 600.0), pool_options=job.get("pool_options"))
         write_status(jobdir, state="done", stage="done", message="finished", finished=time.time())
     except SpecError as e:
         write_status(jobdir, state="failed", error=str(e), finished=time.time())

@@ -164,3 +164,72 @@ def test_build_job_adds_the_thermal_simulation_and_stretches_the_clock_by_the_wa
     scene = json.loads((tmp_path / "scene.json").read_text())
     assert sum(scene["waits"]) == pytest.approx(th["interpass_wait_s"], rel=0.02)
     assert scene["path"]["t"][-1] == pytest.approx(res["robot"]["duration_s"] + th["interpass_wait_s"], rel=0.02)
+
+
+# ---------------------------------------------------------------- the full record: melt pool, defect modes, sealed report
+def test_spec_takes_the_full_level_and_optional_limits():
+    from openwaam.server.jobs import JobSpec, SpecError
+    s = JobSpec.from_form({"material": "316L", "level": "full", "max_build_time_h": "3", "max_distortion_mm": "2"})
+    c = s.criteria()
+    assert s.level == "full" and c.max_build_time_s == 3 * 3600 and c.max_distortion_mm == 2 and c.min_boiling_margin_C is None
+    with pytest.raises(SpecError):
+        JobSpec.from_form({"material": "316L", "max_distortion_mm": "-1"})
+
+
+@pytest.fixture(scope="module")
+def full_job(tmp_path_factory, stl_bytes):
+    from openwaam.server.jobs import JobSpec, run_job
+    d = tmp_path_factory.mktemp("full")
+    (d / "input.stl").write_bytes(stl_bytes)
+    spec = JobSpec.from_form({"material": "ER70S-6", "units": "m", "level": "full", "max_build_time_h": "0.01", "min_boiling_margin_C": "100"})
+    res = run_job(spec, d, "input.stl", pool_options=dict(h=1.0e-3, t_end=0.25, frames=6))      # a coarse, short pool so that the test is quick
+    return d, res
+
+
+def test_full_job_writes_a_sealed_record_with_pool_and_distortion_checks(full_job):
+    from openwaam.certify import verify_record
+    d, res = full_job
+    rec = res["record"]
+    ids = {c["id"] for c in rec["checks"]}
+    assert {"build_time", "distortion", "pool_boiling_margin", "lack_of_fusion_fraction"} <= ids
+    by = {c["id"]: c for c in rec["checks"]}
+    assert by["build_time"]["result"] == "fail" and by["pool_boiling_margin"]["result"] in ("pass", "fail")      # limits were given
+    assert by["distortion"]["result"] == "not evaluated" and by["distortion"]["value"] is not None             # recorded, no limit
+    assert rec["verdict"] == "does not meet the stated limits" and "build_time" in rec["failed"]
+    assert {"report.html", "record.json"} <= set(res["files"])
+    assert verify_record(str(d / "record.json"))["ok"] is True
+    assert res["distortion"]["max_displacement_mm"] > 0
+
+
+def test_full_job_writes_melt_pool_frames_for_the_page(full_job):
+    import base64
+    d, res = full_job
+    pool = json.loads((d / "pool.json").read_text())
+    nx, ny, nz = pool["shape"]
+    assert len(pool["frames"]) >= 4 and pool["t"][-1] == pytest.approx(0.25, abs=0.06)
+    f = pool["frames"][-1]
+    assert len(base64.b64decode(f["side"])) == nx * nz and len(base64.b64decode(f["top"])) == nx * ny
+    assert pool["T_range_C"][1] > pool["liquidus_C"] > pool["T_range_C"][0]
+    assert len(pool["series"]["peak_C"]) == len(pool["frames"]) and max(pool["series"]["peak_C"]) > pool["liquidus_C"]
+    assert res["pool"]["bead_width_mm"] > 0
+
+
+def test_build_and_full_jobs_write_defect_modes_for_the_page(full_job):
+    d, res = full_job
+    df = json.loads((d / "defects.json").read_text())
+    assert df["voxel_mm"] > 0 and len(df["shell"]) > 20 and all(len(v) == 3 for v in df["shell"][:5])
+    assert set(df["modes"]) == {"lack_of_fusion", "porosity", "both"}
+    n = sum(len(v) for v in df["modes"].values())
+    assert n == df["counts"]["lack_of_fusion"] + df["counts"]["porosity"] + df["counts"]["both"]
+    assert isinstance(df["regions"], list) and (not df["regions"] or {"type", "volume_mm3", "cause"} <= set(df["regions"][0]))
+
+
+def test_report_is_served_sandboxed(client, tmp_path_factory):
+    # a finished job folder placed where the server looks
+    import os, shutil
+    job = "ab" * 16
+    d = os.path.join(client.app.state.workdir, job); os.makedirs(d)
+    open(os.path.join(d, "report.html"), "w").write("<h1>record</h1>")
+    json.dump({"state": "done"}, open(os.path.join(d, "status.json"), "w")); json.dump({}, open(os.path.join(d, "result.json"), "w"))
+    r = client.get(f"/api/jobs/{job}/files/report.html")
+    assert r.status_code == 200 and "sandbox" in r.headers.get("content-security-policy", "") and r.headers.get("x-content-type-options") == "nosniff"
