@@ -55,14 +55,55 @@ def plan_build(part, process: Process, arm: str | None = "abb_irb2600", part_fra
     return BuildPlan(part, process, bead, lh, so, tp, traj, fp, frame)
 
 
+def deposit_superheat_for(process: Process, material: Material, target: float = 500.0, max_share: float = 0.65,
+                          floor: float = 100.0) -> float:
+    """Superheat (K above the liquidus) of newly deposited metal on the part route.
+
+    Droplets of an arc process arrive well above the liquidus (2300-2700 K in steel GMAW; the melt-pool model uses
+    600 K), and that heat remelts the metal below. ``target`` is used unless the deposited metal would then carry more
+    than ``max_share`` of the net arc power (cold, high-feed processes), in which case it is lowered, but not below
+    ``floor`` (the ThermalConfig default)."""
+    from .partscale.thermal import _H_of_T
+    m = material.thermal_array()[:6]
+    rate = process.bead_area * process.travel_speed                       # m3/s of deposit
+    if rate <= 0 or process.power <= 0:
+        return target
+    def carried(sh):
+        return rate * (_H_of_T(material.T_liquidus + sh, *m) - _H_of_T(300.0, *m))
+    if carried(target) <= max_share * process.power:
+        return target
+    lo, hi = floor, target
+    if carried(lo) > max_share * process.power:
+        return floor
+    for _ in range(40):
+        mid = 0.5 * (lo + hi)
+        lo, hi = (mid, hi) if carried(mid) <= max_share * process.power else (lo, mid)
+    return lo
+
+
 def thermal_history(plan: BuildPlan, material: Material | str, voxel: float = 3e-3,
                     interpass_temperature: float | None = None, pool_conductivity_factor: float = 3.0,
                     substrate_thickness: float = 12e-3, substrate_margin: float = 30e-3,
                     final_cooling: float = 600.0, probes: dict | None = None, verbose: bool = False,
-                    **cfg) -> ThermalModel:
+                    min_source_cells: float | None = 1.75, source_depth_layers: float | None = 1.0,
+                    deposit_superheat: float | None = None, **cfg) -> ThermalModel:
     """Run the part-scale thermal model over the whole build and return it.
-    Read ``model.summary()``, ``model.fields()`` and ``model.probe_T`` afterwards."""
+    Read ``model.summary()``, ``model.fields()``, ``model.probe_T`` and ``model.warnings`` afterwards.
+
+    This is the route of ``run_part``, the web server and ``certify``: any part, any voxel. It therefore switches on
+    the model's robustness options (pass None to leave one at the ThermalConfig default):
+    min_source_cells     the heat source is at least this many voxels wide, whatever the bead (1.75)
+    source_depth_layers  source centred this many layer heights below the torch tip, on the surface the arc acts on (1)
+    deposit_superheat    K above the liquidus for new metal; None picks it with ``deposit_superheat_for`` (500 K
+                         unless the deposit would carry more than 65 % of the arc power)
+    On a 6-layer steel disc (1-1.5 mm voxels, 2.4 mm CMT bead) the defaults of the model gave a 3844 C peak, 22.6 %
+    porosity and 16.8 % lack of fusion; these settings gave 2067 C, 0 % and 1.1 %."""
     mat = get_material(material) if isinstance(material, str) else material
+    if min_source_cells is not None:
+        cfg.setdefault("min_source_cells", min_source_cells)
+    if source_depth_layers is not None:
+        cfg.setdefault("source_depth", source_depth_layers * plan.layer_height)
+    cfg.setdefault("deposit_superheat", deposit_superheat if deposit_superheat is not None else deposit_superheat_for(plan.process, mat))
     c = ThermalConfig(voxel=voxel, substrate_thickness=substrate_thickness, substrate_margin=substrate_margin,
                       final_cooling=final_cooling, interpass_temperature=interpass_temperature,
                       pool_conductivity_factor=pool_conductivity_factor, monitor_dt=2.0, probes=probes or {}, **cfg)
@@ -124,6 +165,10 @@ def run_part(part, material="IN718", process: Process | None = None, outdir="out
             rep_d.update(cost=cost_of_build(plan, model, mat))
         except KeyError:                                     # no wire price for this alloy
             pass
+        rep_d["warnings"] = list(rep_d.get("warnings", [])) + [w for w in model.warnings if w not in rep_d.get("warnings", [])]
+        if verbose:
+            for w in model.warnings:
+                print("warning:", w)
         rep_d.update(build_time=model.t - model.cfg.final_cooling, interpass_wait=model.t_shift,
                      energy_kwh=s["energy_in"] / 3.6e6, defect_score=rep.score, defect_fraction=rep.fraction,
                      criteria=rep.criteria.__dict__)

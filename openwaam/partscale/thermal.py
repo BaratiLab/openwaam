@@ -56,6 +56,14 @@ class ThermalConfig:
     goldak_cf: float | None = None        # front length
     goldak_cr: float | None = None        # rear length
     goldak_ff: float = 0.6
+    # Robustness options (off by default, so earlier and validated results reproduce exactly;
+    # workflow.thermal_history, the route of run_part, the server and certify, switches them on):
+    source_depth: float = 0.0             # Goldak centre this far below the torch tip. The tip is the top of the
+                                          # bead being laid; one layer height puts the centre on the surface the arc
+                                          # acts on (the plate for the first layer, the previous layer after)
+    min_source_cells: float | None = None  # derived Goldak lengths (a, cf, and b vertically) are at least this many
+                                          # voxels. A source narrower than about two cells dumps the arc power into a
+                                          # few cells: peaks of 4000-6000 C and false "vaporisation" porosity
     dt_safety: float = 0.9
     monitor_dt: float = 0.25              # interval for probes and melt-pool size
     cooling_window: tuple = (1073.15, 773.15)   # t8/5 by default
@@ -312,9 +320,26 @@ class ThermalModel:
         self.H_dep = self._Hfun(self.T_dep)
         self._dh_dep = (self.H_dep - self._Hfun(cfg.T_ambient)) * float(np.prod(self.d))
 
-        a = cfg.goldak_a or 0.6 * bead_width
-        self.goldak = dict(a=a, b=cfg.goldak_b or max(1.5 * layer_height, 2 * dz),
-                           cf=cfg.goldak_cf or a, cr=cfg.goldak_cr or 2.5 * a, ff=cfg.goldak_ff)
+        self.warnings = []          # what looked off; the run goes on, the caller reports these
+        m_cells = cfg.min_source_cells or 0.0
+        a = cfg.goldak_a or max(0.6 * bead_width, m_cells * dx)
+        b = cfg.goldak_b or max(1.5 * layer_height, 2 * dz, m_cells * dz)
+        cf = cfg.goldak_cf or max(a, m_cells * dx)
+        self.goldak = dict(a=a, b=b, cf=cf, cr=cfg.goldak_cr or 2.5 * a, ff=cfg.goldak_ff)
+        if min(a, cf) < 1.75 * dx:
+            self.warnings.append(
+                f"heat source under-resolved: Goldak half width {1e3 * a:.2f} mm on {1e3 * dx:.2f} mm voxels. The arc power lands "
+                "in a few cells, so peak temperatures (and porosity from vaporisation) are overestimated. Use a finer voxel, "
+                "a wider source (goldak_a) or min_source_cells=1.75.")
+        if dx > bead_width:
+            self.warnings.append(
+                f"voxel ({1e3 * dx:.2f} mm) wider than the track spacing ({1e3 * bead_width:.2f} mm): fusion between tracks is "
+                "not resolved, so the lack-of-fusion map is unreliable (a steel disc showed 16 % at 3 mm, 1-6 % at 1-1.5 mm).")
+        dep_rate = process.bead_area * process.travel_speed * (self.H_dep - self._Hfun(cfg.T_ambient))
+        if process.power > 0 and dep_rate > 0.9 * process.power:
+            self.warnings.append(
+                f"the deposited metal carries {dep_rate:.0f} W at {self.T_dep - 273.15:.0f} C, against {process.power:.0f} W of net arc "
+                "power: lower deposit_superheat or check the process (wire feed, travel speed, efficiency).")
         alpha_max = max(material.k_solid / (material.rho * material.cp_solid),
                         material.k_liquid / (material.rho * material.cp_liquid))
         self.dt = cfg.dt_safety * 0.5 / (alpha_max * (1 / dx ** 2 + 1 / dy ** 2 + 1 / dz ** 2))
@@ -382,6 +407,9 @@ class ThermalModel:
         n = np.hypot(dvec[0], dvec[1])
         tang = dvec[:2] / n if n > 1e-12 else np.array([1.0, 0.0])
         scale = 1.0 if tr.power is None else float(tr.power[i])
+        if self.cfg.source_depth:
+            p = np.array(p, dtype=float)
+            p[2] -= self.cfg.source_depth
         return p, tang, on, scale
 
     def run(self, t_end=None, verbose=True, snapshot_times=(), snapshot_cb=None):
@@ -460,7 +488,29 @@ class ThermalModel:
                 ts = snaps.pop(0)
                 if snapshot_cb is not None:
                     snapshot_cb(self, ts)
+        self._check_after_run()
         return self
+
+    def _check_after_run(self):
+        """Warn, without stopping, about results that are more likely numerical than physical."""
+        part = self.active.astype(bool)
+        part[:, :, : self.nsub] = False
+        n = int(part.sum())
+        if n == 0:
+            return
+        hot = int((self.Tpeak[part] >= self.mat.T_boil).sum())
+        if hot:
+            msg = (f"{hot} part voxels ({100 * hot / n:.2f} %) reached the boiling point "
+                   f"(peak {float(self.Tpeak[part].max()) - 273.15:.0f} C).")
+            if hot / n > 0.005:
+                msg += (" Over 0.5 % of the part: most likely a numerical artefact of an under-resolved heat source, not "
+                        "real vaporisation; treat the porosity map with care.")
+            self.warnings = [w for w in self.warnings if "reached the boiling point" not in w] + [msg]
+        starved = [k for k, w in self.waits.items() if w >= self.cfg.interpass_max_wait - 1e-6]
+        self.warnings = [w for w in self.warnings if not w.startswith("interpass temperature not reached")]
+        if starved:
+            self.warnings.append(f"interpass temperature not reached within {self.cfg.interpass_max_wait:.0f} s before "
+                                 f"{len(starved)} layer(s) (first: {min(starved)}); the build went on hotter than the limit.")
 
     def _monitor(self, torch):
         h = self.history
@@ -511,6 +561,7 @@ class ThermalModel:
             cooling_window=list(self.cfg.cooling_window),
             energy_in=self.energy_in, energy_lost=self.energy_lost,
             final_max_temperature=float(np.where(self.active.astype(bool), self.T, 0).max()),
+            cells_above_boiling=int((self.Tpeak[part] >= self.mat.T_boil).sum()),
         )
 
     def fields(self):

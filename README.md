@@ -190,6 +190,109 @@ openwaam serve            # http://127.0.0.1:8000
 A page where a part is uploaded (STL or a photo), an alloy, arc settings and a robot are chosen, and the beads,
 the robot motion, the programs and a simulated build come back, replayed in 3-D. See [docs/server.md](docs/server.md).
 
+## Changing defaults to match a paper (`tools/override_defaults.py`)
+
+*Written mainly for LLM agents that compare OpenWAAM with published builds.*
+
+Many inputs of a published build are not on the web form or in a case file. Some are defaults: bead
+width/height 3.5, track spacing 0.738 × width, a 12 mm plate, the server's 3 mm thermal grid. Some are numbers
+written inside functions. `tools/override_defaults.py` changes any of them for one run, from a YAML profile or
+`--set`, without editing the package. Changes live only in the running process(es); nothing on disk is modified.
+
+```bash
+python tools/override_defaults.py list                      # named knobs: current value, unit, meaning, where it acts
+python tools/override_defaults.py list --grep goldak
+python tools/override_defaults.py get bead.aspect_ratio 'openwaam.materials:MATERIALS[ER70S-6].rho'
+python tools/override_defaults.py check -c tools/profiles/karade2025_planar_mig.yaml --plan --stl part.stl   # old -> new, quick plan
+python tools/override_defaults.py job   -c tools/profiles/karade2025_planar_mig.yaml --stl part.stl --out out/karade
+python tools/override_defaults.py serve -c PROFILE --port 8765 --jobs jobs --timeout-h 6   # browser app with the overrides
+python tools/override_defaults.py cli   -c PROFILE -- run my_wall.yaml                    # any `openwaam` command
+python tools/override_defaults.py run   -c PROFILE -- my_script.py                        # any script
+python tools/override_defaults.py audit --out docs/knobs.md                               # regenerate the inventory
+```
+
+**What can be changed.**
+
+| | file | what it holds |
+|---|---|---|
+| named knobs | `python tools/override_defaults.py list` | 118 knobs that matter for comparisons, grouped: bead and plan, process, materials, part-scale thermal, defects and acceptance, distortion, melt pool, server, robot, cost |
+| every default | [docs/knobs.md](docs/knobs.md) | generated inventory of all 710 function defaults, dataclass fields and module constants, each with an address |
+| literals inside functions | [docs/hardcoded.md](docs/hardcoded.md) | the numbers no address reaches; for each, the knob that replaces it, the setting that already covers it, or "not overridable" |
+
+**Keys.** A key is a named knob (`bead.aspect_ratio`) or an address of any value:
+
+| address | changes |
+|---|---|
+| `openwaam.process:Process.efficiency` | dataclass field default (same as `...:Process(efficiency)`) |
+| `openwaam.workflow:thermal_history(final_cooling)` | keyword default of a function or method |
+| `openwaam.partscale:estimate_distortion(setting)!` | the same, **forced**: used even when the caller passes its own value |
+| `openwaam.server.jobs:MAX_SIZE_M` | module constant (copies made by `from x import NAME` are updated too) |
+| `openwaam.process:MELTING_REFERENCE[a]` | dict entry |
+| `openwaam.materials:MATERIALS[ER70S-6].rho` | property of a built-in alloy |
+
+A default changes nothing when the calling code passes its own value. The web server passes many values
+explicitly: current and voltage from the form, `setting="isotropic"` to the distortion model, `voxel` to the
+thermal model, `monitor_dt=2.0`. In those cases use `!` or the named knob, which is already set up to act on the
+server's code path. Then check with `check`: it prints every change as old → new, and `--plan` plans the profile's
+part without the robot and prints bead, track spacing, layer height, layer count and bead length.
+
+**Profiles** (`tools/profiles/*.yaml`). One per paper:
+
+```yaml
+description: Karade et al. (2025) ... what is and is not modelled
+overrides:                     # named knobs or addresses
+  bead.aspect_ratio: 1.263     # paper's bead 2.4 x 1.9 mm
+  plan.step_over_mm: 2.0
+  thermal.substrate_size_m: [0.18, 0.18]
+  materials.add: {S355: {base: ER70S-6, name: S355 plate, yield_stress: 355.0e+6}}
+job:                           # openwaam.server.jobs.JobSpec fields: the web form, for `job`
+  material: ER70S-6
+  current: 110
+  ...
+```
+
+Two profiles ship for Karade et al. (2025). `karade2025_planar_mig.yaml` matches the plan only (bead, track
+spacing, plate). `karade2025_planar_mig_best.yaml` also corrects the part-scale thermal model and the defect map.
+Since 0.15 most of these corrections are built into the part route (see "Robustness of the part route" below).
+The profile sets them explicitly, so it gives the same run on 0.14 and 0.15:
+- With the source sized from the bead, `goldak_a` is 0.6 × 2.0 mm, so the power lands in a few 1–1.5 mm cells. Peaks reach
+  3800–6000 °C and the porosity map shows false "vaporisation" (22–24 %).
+- The profile instead uses:
+  - a GMAW-sized source (`thermal.goldak_*_m`), centred one layer down on the surface the arc acts on
+    (`thermal.source_depth_layers`, a hook);
+  - a 500 K deposit superheat;
+  - two thermal cells per layer;
+  - fusion to the plate judged on the shared face (`defects.plate_fusion_at: interface`), the rule beads already use.
+- Chosen on a 6-layer disc before the impeller run: peak 2067 °C, porosity 0 %, lack of fusion 1.1 %
+  (was 3844 °C, 22.6 %, 16.8 %).
+- Also: STL read at 0.5 mm (volume +2.8 % instead of +9 %), melt pool on the 0.4 mm grid of the bead validation,
+  and distortion with the `block` setting on 6 mm elements.
+
+**Workflow for a new paper.**
+1. Take the paper's inputs: alloy, wire, current, voltage, wire feed, travel speed, plate, track spacing, layer
+   height or bead size, interpass rule, path strategy. Note what OpenWAAM cannot represent, such as interlayer
+   machining, five-axis tilting, CMT waveforms or a round plate, and write it in the profile's `description`.
+2. Copy `tools/profiles/karade2025_planar_mig.yaml`. Put the web-form values under `job:` and the rest under
+   `overrides:`. Find knobs with `list --grep`, and anything else in `docs/knobs.md` or `docs/hardcoded.md`.
+3. Run `check -c PROFILE --plan --stl PART` and compare bead, track spacing, layer height and layer count with the paper
+   before starting a long run.
+4. Run `job` (results in one folder, the same files as the browser app plus `overrides_applied.json`), or
+   `job --jobs-dir <jobs folder of a running server>` to view it in the page, or `serve` to use the page itself.
+5. Report results next to the paper, together with `overrides_applied.json`. The sealed `record.json` does not
+   list the overrides.
+
+**Limits.**
+- Constants read inside compiled Numba kernels are frozen when the kernel compiles. This covers the melt-pool
+  kernels and the part-scale conduction step (34 functions, marked in `docs/knobs.md`), for example the
+  evaporation coefficient 0.82 and the 0.95 top-face blocking. They need a source edit.
+- Overrides apply to the process that loads them. `serve` passes them to the server's job processes through
+  `tools/override_hook/sitecustomize.py`. A job process whose overrides fail to apply exits with code 3, so it
+  never runs on the package defaults by accident.
+- `materials.add` and `MATERIALS[...]` change the alloy for every caller in the process. Case files still select
+  alloys only by name.
+- Named knobs that replace code (`hook:` in `list`) reproduce the package exactly until they are set.
+  `tests/test_override_defaults.py` checks that each kind of override changes what is computed.
+
 ## Machine learning (experimental, separate)
 
 `openwaam.ml` is not part of the simulation and is not loaded by it. It holds 517 published single-bead measurements
@@ -220,6 +323,8 @@ and a model of bead width and height that can be calibrated to a cell with five 
     docs/validation.md             what is verified, what is not
     docs/robot_dynamics.md         robot model levels, barriers, two-way coupling
     tools/build_irb2600_urdf.py    link inertias from the meshes
+    tools/override_defaults.py     change any default or literal for one run (profiles in tools/profiles/)
+    docs/knobs.md                  every default with its address (generated); docs/hardcoded.md: literals in functions
     examples/                      Python API example
     tests/                         analytic verification
 
@@ -237,6 +342,45 @@ and a model of bead width and height that can be calibrated to a cell with five 
   torque limits are typical values, not manufacturer data.
 - The current follows torch height through a wire-melting relation with literature constants for steel; it has not been compared with a recorded current trace.
 - Exported robot programs are untested on hardware. Check them on your cell.
+
+### Robustness of the part route (0.15)
+
+A simulation does not stop because something looks off: real builds go off too.
+The route used by `run_part`, the web server and `certify` reports what it found, under
+`warnings` in `report.json`, `result.json` and the sealed `record.json` (and on `report.html`), and goes on:
+
+- **Heat source.** The Goldak source is at least 1.75 voxels wide (`min_source_cells`). Narrower sources put the arc
+  power into a few cells and gave peaks of 4000–6000 °C and false "vaporisation" porosity.
+- **Source position.** The source is centred one layer below the torch tip, on the surface the arc heats
+  (`source_depth_layers`).
+- **Deposit temperature.** New metal arrives 500 K above the liquidus, lowered if it would carry more than 65 % of the
+  net arc power (`deposit_superheat_for`). That heat is what remelts the layer below.
+- **Plate fusion.** It is judged on the face shared with the first layer (`DefectMapCriteria.plate_fusion_at`), as bead
+  fusion has been since 0.13.
+- **Warnings without stopping.** The model warns when:
+  - the source is under-resolved;
+  - more than a few voxels reach boiling;
+  - the deposit would take most of the arc power;
+  - the interpass temperature is not reached.
+- **Distortion.** A failed or implausible answer (not finite, or larger than half the domain) is retried with the
+  `block`, then the `wall` setting. If none works, it is recorded as not evaluated, with the reason.
+- **Melt pool.** If the melt-pool run fails, the record is still written, without melt-pool evidence.
+
+These options are off in `ThermalConfig` itself, so scripts that build a `ThermalModel` directly, including every
+validation and the preregistered revision campaign, reproduce their earlier results exactly.
+
+On a 6-layer steel disc (2.4 mm CMT bead, 1–1.5 mm voxels):
+
+| | Peak | Porosity | Lack of fusion |
+|---|---:|---:|---:|
+| Before | 3844 °C | 22.6 % | 16.8 % |
+| After | 2067 °C | 0 % | 1.1 % |
+
+The Karade impeller run with the same settings and the matched plan gave:
+- most of the part at 1700–2050 °C (a few cells higher);
+- 0.01 % porosity;
+- 1.2 % lack of fusion;
+- 0.48 mm distortion.
 
 ## Roadmap
 

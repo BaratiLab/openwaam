@@ -543,3 +543,39 @@ def estimate_distortion(thermal, setting="isotropic", clamp="bottom", release=Tr
     return dict(res.summary(), setting=setting, fractions=list(info["fractions"]), calibrated_on=info["calibrated_on"],
                 fails_on=info["fails_on"], use_for=info["use_for"], confidence=confidence, released=bool(release),
                 result=res)
+
+
+def plausible_distortion(dist: dict, thermal) -> str | None:
+    """None if the distortion result could be physical, else the reason it cannot."""
+    m, bow = dist.get("max_displacement"), dist.get("substrate_bow")
+    if m is None or not np.isfinite(m) or (bow is not None and not np.isfinite(bow)):
+        return "not finite"
+    size = float(max(n * d for n, d in zip(thermal.T.shape, thermal.d)))
+    if m > 0.5 * size:
+        return f"{1e3 * m:.3g} mm, more than half the {1e3 * size:.0f} mm domain"
+    return None
+
+
+def estimate_distortion_checked(thermal, setting="isotropic", clamp="bottom", fallbacks=("block", "wall"), **kw):
+    """``estimate_distortion`` that does not stop the build on a bad answer.
+
+    Tries ``setting`` and then each of ``fallbacks``. A setting is passed over when its solve fails or its answer is
+    implausible (not finite, or more than half the domain: run 1 of the Karade impeller gave 3.8e12 mm with
+    'isotropic' on 9 mm elements). Returns (result or None, warnings); the result names the setting used in
+    "setting" and, when it is not the one asked for, the one asked for in "requested_setting"."""
+    warnings = []
+    for s in (setting,) + tuple(f for f in fallbacks if f != setting):
+        try:
+            dist = estimate_distortion(thermal, setting=s, clamp=clamp, **kw)
+        except Exception as e:                              # a failed solve: try the next setting
+            warnings.append(f"distortion with the '{s}' setting failed ({type(e).__name__}: {e})")
+            continue
+        why = plausible_distortion(dist, thermal)
+        if why is None:
+            if s != setting:
+                dist["requested_setting"] = setting
+                warnings.append(f"distortion: the '{setting}' setting gave no usable answer; the result is from '{s}'")
+            return dist, warnings
+        warnings.append(f"distortion with the '{s}' setting is not plausible ({why}) and was discarded")
+    warnings.append("distortion not evaluated: no setting gave a usable answer")
+    return None, warnings

@@ -210,6 +210,11 @@ class DefectMapCriteria:
     #   on six PIONEER steel walls it flagged 2-26 % of the wall, rising with dwell, while the radiographs showed
     #   a few pores and rejected the 0 s and 240 s walls. Shielding and gas pick-up are not in the thermal history
     plate_fusion_deficit: tuple = (0.0, 0.15)  # (T_solidus - peak of the plate surface) / T_solidus under the first layer
+    plate_fusion_at: str = "interface"      # where fusion to the plate is judged, as DefectCriteria.fusion_at does for beads:
+    #   "interface" (0.15): on the face the plate shares with the first-layer metal, halfway between the plate cell's
+    #   reheat peak and the peak of the metal laid on it; "centre" (before 0.15): at the centre of the plate's top cell,
+    #   half a voxel below the surface. On a 6-layer steel disc (0.7 mm cells) "centre" flagged ~49 % of the first
+    #   layer as not fused to the plate and "interface" ~6 %; a plate that really stays cold is flagged by both
     min_region_voxels: int = 1              # smaller connected regions are dropped
 
 
@@ -332,8 +337,14 @@ def defect_map(fields: dict, criteria: DefectCriteria | None = None, map_criteri
     Ts = float(fields["T_solidus"])
     lof_bead = np.nan_to_num(rep.risk["lack_of_fusion"])
     lof_plate = np.zeros(born.shape)
+    if mc.plate_fusion_at not in ("interface", "centre"):
+        raise ValueError("plate_fusion_at must be 'interface' or 'centre'")
     if "plate_reheat_peak" in fields:
-        deficit = (Ts - np.asarray(fields["plate_reheat_peak"], dtype=float)) / Ts
+        plate = np.asarray(fields["plate_reheat_peak"], dtype=float)
+        if mc.plate_fusion_at == "interface":
+            first = np.nan_to_num(np.asarray(fields["peak_temperature"], dtype=float)[:, :, 0], nan=-np.inf)
+            plate = np.maximum(plate, 0.5 * (plate + first))
+        deficit = (Ts - plate) / Ts
         lof_plate[:, :, 0] = np.where(born[:, :, 0], _ramp(deficit, *mc.plate_fusion_deficit), 0.0)
     vap = np.nan_to_num(rep.risk["vaporisation"])
     rate = fields["cooling_rate"]

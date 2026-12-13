@@ -234,8 +234,9 @@ def _pool_checks(pools, crit):
 
 
 def build_record(plan, model, defect, material, outdir, criteria: AcceptanceCriteria | None = None, distortion: dict | None = None,
-                 part_id=None, operator=None, interpass_limit=None, files=(), rates=None, pools=None) -> dict:
-    """Assemble, check and seal the record of a planned and simulated build. Writes record.json and report.html."""
+                 part_id=None, operator=None, interpass_limit=None, files=(), rates=None, pools=None, warnings=None) -> dict:
+    """Assemble, check and seal the record of a planned and simulated build. Writes record.json and report.html.
+    ``warnings``: what the caller found off during the run; the thermal model's own warnings are always added."""
     import openwaam
     crit = criteria or AcceptanceCriteria()
     outdir = Path(outdir)
@@ -285,6 +286,7 @@ def build_record(plan, model, defect, material, outdir, criteria: AcceptanceCrit
             melt_pool=[dict(p) for p in pools] if pools else None),
         model_status=dict(MODEL_STATUS),
         acceptance_criteria=asdict(crit),
+        warnings=list(dict.fromkeys(list(getattr(model, "warnings", []) or []) + list(warnings or []))),
     )
     weak, fair = "uncalibrated indicator", "model validated on one benchmark"
     reach = info.get("all_reachable")
@@ -359,15 +361,19 @@ def certify_part(part, material="ER70S-6", process=None, outdir="out/certify", c
     dm.to_vtk(outdir / "defect_map.vtk")
     dist = None
     if distortion:
-        from .partscale import estimate_distortion
-        dist = estimate_distortion(model, setting=distortion, clamp=clamp)
+        from .partscale import estimate_distortion_checked
+        dist, dwarn = estimate_distortion_checked(model, setting=distortion, clamp=clamp)   # other settings if it fails
+        if verbose:
+            for w in dwarn:
+                print("warning:", w)
+    if dist is not None:
         try:
             from . import viz
             viz.plot_distortion(dist["result"], outdir / "distortion.png")
         except Exception:                                    # a picture is not worth failing the record for
             pass
     rec = build_record(plan, model, dm, mat, outdir, criteria=criteria, distortion=dist, part_id=part_id, operator=operator,
-                       interpass_limit=interpass_temperature, pools=pools)
+                       interpass_limit=interpass_temperature, pools=pools, warnings=dwarn if distortion else None)
     if verbose:
         print(f"record: {rec['verdict']}; failed: {rec['failed_checks'] or 'none'}; not evaluated: {rec['not_evaluated'] or 'none'}")
     return rec
@@ -507,6 +513,7 @@ footer{{margin-top:36px;font-size:12px;color:#5b6672}}</style></head><body><main
 </div>
 <h2>Acceptance checks</h2>
 <table><tr><th>Check</th><th>Value</th><th>Limit</th><th>Unit</th><th>Result</th><th>Basis and confidence</th></tr>{rows}</table>
+{('<h2>Warnings</h2><ul>' + ''.join(f'<li>{e(w)}</li>' for w in rec.get('warnings') or []) + '</ul>') if rec.get('warnings') else ''}
 <h2>Defect map</h2>{pics}
 <table><tr><th>No.</th><th>Type</th><th>Cause</th><th>Volume (mm3)</th><th>Position x, y, z (mm)</th><th>Layers</th></tr>{reg_rows}</table>
 <p class="s">{e(rec['evidence']['defect_map']['summary']['note'])} {rec['evidence']['defect_map']['regions_total']} regions in all; the largest 15 are listed.</p>

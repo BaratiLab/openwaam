@@ -253,26 +253,33 @@ def run_job(spec: JobSpec, outdir, input_name: str, progress=None, max_size_m: f
         res["defects"] = dict(regions=len(dm.regions), **{k: v for k, v in dm.summary().items() if k in ("lack_of_fusion", "porosity")})
     if spec.level == "full":
         say("pool", "resolving the melt pool of one bead")
-        pool, frames = _melt_pool(mat, proc, plan, spec, **(pool_options or {}))
-        json.dump(frames, open(os.path.join(outdir, "pool.json"), "w"), separators=(",", ":"))
-        b = pool["bead_mm"]
-        res["pool"] = dict(bead_width_mm=round(b["width"], 2), bead_height_mm=round(b["height"], 2), penetration_mm=round(b["penetration"], 2),
-                           peak_temperature_C=round(pool["peak_temperature_C"]), boiling_margin_C=round(pool["boiling_margin_C"]),
-                           dilution=round(pool["dilution"], 3), touches_domain=bool(pool.get("touches_domain")), grid_mm=pool["grid_mm"],
-                           time_s=pool["time_s"], note=pool.get("note", ""))
-        say("distortion", "estimating distortion after release")
-        dist = None
+        pool = None
         try:
-            from ..partscale import estimate_distortion
-            dist = estimate_distortion(model, setting="isotropic", clamp="bottom")
+            pool, frames = _melt_pool(mat, proc, plan, spec, **(pool_options or {}))
+        except Exception as e:                                  # the rest of the record does not depend on it
+            res["warnings"].append(f"melt-pool run failed ({type(e).__name__}: {e}); the record has no melt-pool evidence")
+        if pool is not None:
+            json.dump(frames, open(os.path.join(outdir, "pool.json"), "w"), separators=(",", ":"))
+            b = pool["bead_mm"]
+            if pool.get("touches_domain"):
+                res["warnings"].append("melt pool reached the side of its domain: its width is a lower bound")
+            res["pool"] = dict(bead_width_mm=round(b["width"], 2), bead_height_mm=round(b["height"], 2), penetration_mm=round(b["penetration"], 2),
+                               peak_temperature_C=round(pool["peak_temperature_C"]), boiling_margin_C=round(pool["boiling_margin_C"]),
+                               dilution=round(pool["dilution"], 3), touches_domain=bool(pool.get("touches_domain")), grid_mm=pool["grid_mm"],
+                               time_s=pool["time_s"], note=pool.get("note", ""))
+        say("distortion", "estimating distortion after release")
+        from ..partscale import estimate_distortion_checked
+        dist, dwarn = estimate_distortion_checked(model, setting="isotropic", clamp="bottom")   # falls back to other settings
+        res["warnings"] += dwarn                                # None: the record is still written, distortion not evaluated
+        if dist is not None:
             res["distortion"] = dict(max_displacement_mm=round(1e3 * dist["max_displacement"], 3), plate_bow_mm=round(1e3 * dist["substrate_bow"], 3),
-                                     loose_elements=int(dist.get("loose_elements", 0)), confidence=str(dist.get("confidence", "")))
-        except Exception as e:                                  # the record is still written, with distortion not evaluated
-            res["warnings"].append(f"distortion could not be estimated ({type(e).__name__})")
+                                     loose_elements=int(dist.get("loose_elements", 0)), setting=str(dist.get("setting", "")),
+                                     confidence=str(dist.get("confidence", "")))
         say("record", "checking against the limits and sealing the record")
         from ..certify import build_record
         rec = build_record(plan, model, dm, mat, outdir, criteria=spec.criteria(), distortion=dist, part_id=os.path.basename(outdir)[:12],
-                           operator="openwaam web server", interpass_limit=spec.interpass_C + 273.15, pools=[pool])
+                           operator="openwaam web server", interpass_limit=spec.interpass_C + 273.15, pools=[pool] if pool is not None else None,
+                           warnings=res["warnings"])
         seal = rec.get("seal") or {}
         res["record"] = dict(verdict=rec["verdict"], failed=list(rec["failed_checks"]), not_evaluated=list(rec["not_evaluated"]),
                              checks=[dict(id=c["id"], description=c.get("description", c["id"]), value=c["value"], limit=c["limit"],
