@@ -1,0 +1,7 @@
+description: Post hoc elsokaty 2 of 3, CPU.
+overrides:
+  meltpool.arc_shear: true  # Optional GTAW traction proxy, exploratory on GMAW
+  meltpool.droplet_impact: true  # Keep existing surface transfer momentum
+  meltpool.droplet_speed: 1.5  # 1 m/s code default to faster axial transfer assumption
+  meltpool.sigma_q_m: 0.0021  # Heat footprint between default and three wire radii
+  meltpool.contact_angle_deg!: 105  # Neutral to partial wetting, assumed contact on steel

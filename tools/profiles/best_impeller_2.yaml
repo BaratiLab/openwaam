@@ -1,0 +1,8 @@
+description: Post hoc impeller 2 of 3, CPU.
+overrides:
+  thermal.evaporation: true  # 0.16 Langmuir losses and boiling cap
+  thermal.auto_z_refine: false  # Match campaign cells and one landing sample per layer
+  thermal.model_min_source_cells: 1.75  # 0.15 source resolution guard
+  thermal.source_depth_m: 0.00098440365  # One or half a layer below torch per impeller plan
+  thermal.deposit_superheat: 300  # Bracket 0.15 direct and workflow deposit temperatures
+  thermal.goldak_a_m: 0.006  # 1.75 to 2.25 cells to spread source at 3 mm

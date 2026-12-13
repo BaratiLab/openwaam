@@ -1,0 +1,10 @@
+description: Post hoc dellarre 2 of 3, CPU.
+overrides:
+  thermal.evaporation: true  # 0.16 Langmuir losses and boiling cap
+  thermal.auto_z_refine: false  # Match campaign cells and one landing sample per layer
+  thermal.model_min_source_cells: 1.75  # 0.15 source resolution guard
+  process.transfer_mode: cmt  # Dellarre Table 1, Fronius 875
+  process.arc_efficiency!: null  # Use controlled dip calorimetry (Pépe 2011)
+  process.arc_power_W: 910  # Unreported gross power, nominal 14 V times 71, 65 or 60 A for low-current Al CMT
+  thermal.source_depth_m: 0.00115  # Bound arc centre between torch and previous 2.3 mm layer
+  thermal.h_base!: 250  # Table contact between on-table and backed plate presets

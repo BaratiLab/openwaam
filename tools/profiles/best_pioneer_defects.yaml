@@ -1,0 +1,4 @@
+description: Post hoc pioneer_defects 1 of 3, CPU.
+overrides:
+  defects.occupancy_min: 0.5  # 0.16 majority fill for both neighbours
+  defects.plate_fusion_at: interface  # 0.15 plate face rule

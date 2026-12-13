@@ -1,0 +1,8 @@
+description: Post hoc pioneer_thermal 2 of 3, CPU.
+overrides:
+  thermal.evaporation: true  # 0.16 Langmuir losses and boiling cap
+  thermal.auto_z_refine: false  # Match campaign cells and one landing sample per layer
+  thermal.model_min_source_cells: 1.75  # 0.15 source resolution guard
+  process.arc_efficiency!: 0.85  # 0.15 corner preset, Pépe controlled dip or DuPont GMAW
+  thermal.h_base!: 25  # Corner support preset or reduced underside contact, shared across dwells
+  thermal.source_depth_m: 0.00078125  # 0, half or one layer below tip for 50 mm / 32 layers
