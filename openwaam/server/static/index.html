@@ -351,7 +351,7 @@ async function done(res) {
   }
   if (res.pool) g.append(card("Melt pool bead", `${res.pool.bead_width_mm} × ${res.pool.bead_height_mm} mm`, `planned ${p.bead_width_mm} × ${p.layer_height_mm} · hottest ${res.pool.peak_temperature_C} °C`));
   if (res.distortion) g.append(card("Distortion, rough", `${res.distortion.max_displacement_mm.toFixed(2)} mm`, `plate bow ${res.distortion.plate_bow_mm.toFixed(2)} mm · order of magnitude`));
-  if (res.record) g.append(card("Build record", res.record.verdict?.startsWith("incomplete") ? "incomplete" : res.record.failed.length ? `${res.record.failed.length} check${res.record.failed.length > 1 ? "s" : ""} failed` : "meets the limits", `${res.record.checks.filter((c) => c.result === "pass").length} pass · ${res.record.not_evaluated.length} not judged`, res.record.failed.length ? "bad" : "ok"));
+  if (res.record) g.append(card("Build record", res.record.verdict?.startsWith("incomplete") ? "incomplete" : res.record.failed.length ? `${res.record.failed.length} check${res.record.failed.length > 1 ? "s" : ""} failed` : "meets the limits", `${res.record.checks.filter((c) => c.result === "pass").length} pass · ${res.record.not_evaluated.length} not judged`, res.record.failed.length || res.record.verdict?.startsWith("incomplete") ? "bad" : "ok"));
   R.append(g);
   const notes = el("ul", "notes");
   res.warnings.forEach((w) => notes.append(el("li", "w", w)));

@@ -567,8 +567,6 @@ class ThermalModel:
         part = self.active.astype(bool)
         part[:, :, : self.nsub] = False
         n = int(part.sum())
-        if n == 0:
-            return
         hot = int((self.Tpeak[part] >= self.mat.T_boil).sum())
         if self.cfg.evaporation:
             self.warnings = [w for w in self.warnings if not w.startswith("Evaporation")]

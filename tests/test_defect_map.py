@@ -126,3 +126,15 @@ def test_cold_lap_survives_occupancy_filter():
     fields = m.fields()
     assert m.d[2] == .001 and np.all((fields["phi"] >= 0) & (fields["phi"] <= 1))
     assert (defect_map(fields).lof[fields["layer"] == 1] >= .5).any()
+
+
+def test_vaporisation_requires_sustained_boiling_and_local_energy_loss():
+    f = _fields()
+    f.update(time_at_cap=np.full_like(f["peak_temperature"], .25, dtype=float),
+             cap_steps=np.ones_like(f["born"], dtype=int),
+             evaporation_fraction=np.full_like(f["peak_temperature"], .30, dtype=float))
+    assert not np.any(defect_map(f).kind == 2)
+    f["cap_steps"][3:5,4,4] = 4
+    f["evaporation_fraction"][4,4,4] = .01
+    dm = defect_map(f)
+    assert dm.kind[3,4,4] == 2 and dm.kind[4,4,4] == 0

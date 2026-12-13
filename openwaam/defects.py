@@ -105,7 +105,7 @@ def _resolved(fields):
             contiguous &= valid & born[xy[0], xy[1], indices[2]]
             span += contiguous
     result = np.zeros_like(born)
-    result[born] = span >= 4
+    result[born] = (span >= 4) & np.any(normal != 0., axis=1)
     return result
 
 
@@ -114,6 +114,8 @@ def assess(fields: dict, criteria: DefectCriteria | None = None, same_bead_gap: 
     """Turn ``ThermalModel.fields()`` into risk maps and a score."""
     c = criteria or DefectCriteria()
     born = fields["born"]
+    if not 0 <= c.occupancy_min <= 1:
+        raise ValueError("occupancy_min must be in [0,1]")
     eligible = _resolved(fields)
     if "phi" in fields:
         eligible = eligible & (fields["phi"] >= c.occupancy_min)
@@ -153,7 +155,6 @@ def assess(fields: dict, criteria: DefectCriteria | None = None, same_bead_gap: 
         sustained = _ramp(fields["time_at_cap"], *mc.cap_duration)
         loss = _ramp(fields["evaporation_fraction"], *mc.evaporation_fraction)
         risk["vaporisation"] = np.where(fields["cap_steps"] > 1, np.minimum(sustained, loss), 0.)
-    n = max(int(born.sum()), 1)
     frac, mean = {}, {}
     for k in INDICATORS:
         mask = eligible if k == "lack_of_fusion" else born
@@ -316,7 +317,9 @@ class DefectMap:
         f = self.fields
         origin = (f["x"][0] - 0.5 * f["d"][0], f["y"][0] - 0.5 * f["d"][1], f["z"][0] - 0.5 * f["d"][2])
         return write_vti_legacy(path, origin, f["d"], {
-            "defect_kind": self.kind.astype(np.float32), "lack_of_fusion_risk": np.nan_to_num(self.lof).astype(np.float32),
+            "defect_kind": self.kind.astype(np.float32),
+            "fusion_evaluated": np.isfinite(self.lof).astype(np.float32),
+            "lack_of_fusion_risk": np.nan_to_num(self.lof).astype(np.float32),
             "porosity_risk": np.nan_to_num(self.porosity).astype(np.float32), "part": f["born"].astype(np.float32)})
 
     def plot(self, path=None, title=None):
@@ -349,7 +352,11 @@ class DefectMap:
         a.legend(handles=[Patch(fc="#D9DCE1", ec="0.5", label="no indication"), Patch(fc="#F2681F", label="possible lack of fusion"),
                           Patch(fc="#1F6FF2", label="possible porosity"), Patch(fc="#7A2FB5", label="both")],
                  loc="upper left", fontsize=8, frameon=False)
-        txt = ["lack of fusion: not resolved" if s["lack_of_fusion"]["fraction"] is None else f"lack of fusion: {100*s['lack_of_fusion']['fraction']:.2f} % of the part, {s['lack_of_fusion']['regions']} regions",
+        lof = s["lack_of_fusion"]
+        lof_label = (f"lack of fusion: {100*lof['fraction']:.2f} % of evaluated cells"
+                     if lof["fraction"] is not None else
+                     f"lack of fusion: not resolved (need {lof['required_voxel_mm']:.2f} mm)")
+        txt = [lof_label,
                f"porosity: {100*s['porosity']['fraction']:.2f} % of the part, {s['porosity']['regions']} regions", "", "largest regions:"]
         for r in self.regions[:6]:
             c = r["centroid_mm"]
@@ -385,7 +392,7 @@ def defect_map(fields: dict, criteria: DefectCriteria | None = None, map_criteri
     lof_plate = np.zeros(born.shape)
     if mc.plate_fusion_at not in ("interface", "centre"):
         raise ValueError("plate_fusion_at must be 'interface' or 'centre'")
-    if "plate_reheat_peak" in fields:
+    if "plate_reheat_peak" in fields and born.shape[2]:
         plate = np.asarray(fields["plate_reheat_peak"], dtype=float)
         if mc.plate_fusion_at == "interface":
             first = np.nan_to_num(np.asarray(fields["peak_temperature"], dtype=float)[:, :, 0], nan=-np.inf)

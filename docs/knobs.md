@@ -37,7 +37,7 @@ A parameter default only acts when the caller leaves that argument out; append `
 | constant | `openwaam.certify:SCHEMA` | `'openwaam-build-record/1'` | openwaam/certify.py:34 |
 | constant | `openwaam.certify:STATEMENT` | `'Simulation-based build record. It is not a certificate of conformity: it sta...` | openwaam/certify.py:35 |
 | constant | `openwaam.certify:MODEL_STATUS` | `{'temperature history': 'validated on one steel benchmark: plate peak tempera...` | openwaam/certify.py:40 |
-| constant | `openwaam.certify:LOG_COLUMNS` | `{'current_A': ('process', 'current_A'), 'voltage_V': ('process', 'voltage_V')...` | openwaam/certify.py:399 |
+| constant | `openwaam.certify:LOG_COLUMNS` | `{'current_A': ('process', 'current_A'), 'voltage_V': ('process', 'voltage_V')...` | openwaam/certify.py:403 |
 | field | `openwaam.certify:AcceptanceCriteria.max_lack_of_fusion_fraction` | `None` | openwaam/certify.py:59 |
 | field | `openwaam.certify:AcceptanceCriteria.max_lack_of_fusion_region_mm3` | `None` | openwaam/certify.py:60 |
 | field | `openwaam.certify:AcceptanceCriteria.max_porosity_fraction` | `None` | openwaam/certify.py:61 |
@@ -78,25 +78,25 @@ A parameter default only acts when the caller leaves that argument out; append `
 | param | `openwaam.certify:build_record(rates)` | `None` | openwaam/certify.py:236 |
 | param | `openwaam.certify:build_record(pools)` | `None` | openwaam/certify.py:236 |
 | param | `openwaam.certify:build_record(warnings)` | `None` | openwaam/certify.py:236 |
-| param | `openwaam.certify:certify_part(material)` | `'ER70S-6'` | openwaam/certify.py:340 |
-| param | `openwaam.certify:certify_part(process)` | `None` | openwaam/certify.py:340 |
-| param | `openwaam.certify:certify_part(outdir)` | `'out/certify'` | openwaam/certify.py:340 |
-| param | `openwaam.certify:certify_part(criteria)` | `None` | openwaam/certify.py:340 |
-| param | `openwaam.certify:certify_part(distortion)` | `'isotropic'` | openwaam/certify.py:340 |
-| param | `openwaam.certify:certify_part(arm)` | `'abb_irb2600'` | openwaam/certify.py:340 |
-| param | `openwaam.certify:certify_part(voxel)` | `0.004` | openwaam/certify.py:340 |
-| param | `openwaam.certify:certify_part(interpass_temperature)` | `473.15` | openwaam/certify.py:340 |
-| param | `openwaam.certify:certify_part(part_id)` | `None` | openwaam/certify.py:340 |
-| param | `openwaam.certify:certify_part(operator)` | `None` | openwaam/certify.py:340 |
-| param | `openwaam.certify:certify_part(feature_power)` | `None` | openwaam/certify.py:340 |
-| param | `openwaam.certify:certify_part(verbose)` | `True` | openwaam/certify.py:340 |
-| param | `openwaam.certify:certify_part(clamp)` | `'bottom'` | openwaam/certify.py:340 |
-| param | `openwaam.certify:certify_part(pools)` | `None` | openwaam/certify.py:340 |
-| param | `openwaam.certify:verify_record(base)` | `None` | openwaam/certify.py:382 |
-| param | `openwaam.certify:compare_with_log(out)` | `None` | openwaam/certify.py:403 |
-| param | `openwaam.certify:compare_with_log(tolerance)` | `0.1` | openwaam/certify.py:403 |
-| param | `openwaam.certify:compare_with_log(interpass_margin_C)` | `0.0` | openwaam/certify.py:403 |
-| param | `openwaam.certify:write_report(base)` | `None` | openwaam/certify.py:445 |
+| param | `openwaam.certify:certify_part(material)` | `'ER70S-6'` | openwaam/certify.py:344 |
+| param | `openwaam.certify:certify_part(process)` | `None` | openwaam/certify.py:344 |
+| param | `openwaam.certify:certify_part(outdir)` | `'out/certify'` | openwaam/certify.py:344 |
+| param | `openwaam.certify:certify_part(criteria)` | `None` | openwaam/certify.py:344 |
+| param | `openwaam.certify:certify_part(distortion)` | `'isotropic'` | openwaam/certify.py:344 |
+| param | `openwaam.certify:certify_part(arm)` | `'abb_irb2600'` | openwaam/certify.py:344 |
+| param | `openwaam.certify:certify_part(voxel)` | `0.004` | openwaam/certify.py:344 |
+| param | `openwaam.certify:certify_part(interpass_temperature)` | `473.15` | openwaam/certify.py:344 |
+| param | `openwaam.certify:certify_part(part_id)` | `None` | openwaam/certify.py:344 |
+| param | `openwaam.certify:certify_part(operator)` | `None` | openwaam/certify.py:344 |
+| param | `openwaam.certify:certify_part(feature_power)` | `None` | openwaam/certify.py:344 |
+| param | `openwaam.certify:certify_part(verbose)` | `True` | openwaam/certify.py:344 |
+| param | `openwaam.certify:certify_part(clamp)` | `'bottom'` | openwaam/certify.py:344 |
+| param | `openwaam.certify:certify_part(pools)` | `None` | openwaam/certify.py:344 |
+| param | `openwaam.certify:verify_record(base)` | `None` | openwaam/certify.py:386 |
+| param | `openwaam.certify:compare_with_log(out)` | `None` | openwaam/certify.py:407 |
+| param | `openwaam.certify:compare_with_log(tolerance)` | `0.1` | openwaam/certify.py:407 |
+| param | `openwaam.certify:compare_with_log(interpass_margin_C)` | `0.0` | openwaam/certify.py:407 |
+| param | `openwaam.certify:write_report(base)` | `None` | openwaam/certify.py:449 |
 
 ## openwaam.cli
 
@@ -194,26 +194,26 @@ A parameter default only acts when the caller leaves that argument out; append `
 | param | `openwaam.defects:assess(same_bead_gap)` | `5.0` | openwaam/defects.py:112 |
 | param | `openwaam.defects:assess(include_surface)` | `False` | openwaam/defects.py:112 |
 | param | `openwaam.defects:assess(map_criteria)` | `None` | openwaam/defects.py:112 |
-| param | `openwaam.defects:section_axial(angle)` | `0.0` | openwaam/defects.py:170 |
-| param | `openwaam.defects:section_axial(n)` | `None` | openwaam/defects.py:170 |
-| param | `openwaam.defects:plot_maps(path)` | `None` | openwaam/defects.py:182 |
-| param | `openwaam.defects:plot_maps(heights)` | `(0.25, 0.6)` | openwaam/defects.py:182 |
-| param | `openwaam.defects:plot_maps(angle)` | `0.0` | openwaam/defects.py:182 |
-| param | `openwaam.defects:plot_maps(title)` | `None` | openwaam/defects.py:182 |
-| param | `openwaam.defects:plot_maps(cmaps)` | `None` | openwaam/defects.py:182 |
-| param | `openwaam.defects:plot_maps(limits)` | `None` | openwaam/defects.py:182 |
-| field | `openwaam.defects:DefectMapCriteria.cap_duration` | `(0.02, 0.2)` | openwaam/defects.py:238 |
-| field | `openwaam.defects:DefectMapCriteria.evaporation_fraction` | `(0.02, 0.2)` | openwaam/defects.py:239 |
-| field | `openwaam.defects:DefectMapCriteria.lack_of_fusion_risk` | `0.5` | openwaam/defects.py:240 |
-| field | `openwaam.defects:DefectMapCriteria.porosity_risk` | `0.5` | openwaam/defects.py:241 |
-| field | `openwaam.defects:DefectMapCriteria.gas_entrapment` | `None` | openwaam/defects.py:242 |
-| field | `openwaam.defects:DefectMapCriteria.plate_fusion_deficit` | `(0.0, 0.15)` | openwaam/defects.py:246 |
-| field | `openwaam.defects:DefectMapCriteria.plate_fusion_at` | `'interface'` | openwaam/defects.py:247 |
-| field | `openwaam.defects:DefectMapCriteria.min_region_voxels` | `1` | openwaam/defects.py:252 |
-| param | `openwaam.defects:DefectMap.plot(path)` | `None` | openwaam/defects.py:316 |
-| param | `openwaam.defects:DefectMap.plot(title)` | `None` | openwaam/defects.py:316 |
-| param | `openwaam.defects:defect_map(criteria)` | `None` | openwaam/defects.py:362 |
-| param | `openwaam.defects:defect_map(map_criteria)` | `None` | openwaam/defects.py:362 |
+| param | `openwaam.defects:section_axial(angle)` | `0.0` | openwaam/defects.py:171 |
+| param | `openwaam.defects:section_axial(n)` | `None` | openwaam/defects.py:171 |
+| param | `openwaam.defects:plot_maps(path)` | `None` | openwaam/defects.py:183 |
+| param | `openwaam.defects:plot_maps(heights)` | `(0.25, 0.6)` | openwaam/defects.py:183 |
+| param | `openwaam.defects:plot_maps(angle)` | `0.0` | openwaam/defects.py:183 |
+| param | `openwaam.defects:plot_maps(title)` | `None` | openwaam/defects.py:183 |
+| param | `openwaam.defects:plot_maps(cmaps)` | `None` | openwaam/defects.py:183 |
+| param | `openwaam.defects:plot_maps(limits)` | `None` | openwaam/defects.py:183 |
+| field | `openwaam.defects:DefectMapCriteria.cap_duration` | `(0.02, 0.2)` | openwaam/defects.py:239 |
+| field | `openwaam.defects:DefectMapCriteria.evaporation_fraction` | `(0.02, 0.2)` | openwaam/defects.py:240 |
+| field | `openwaam.defects:DefectMapCriteria.lack_of_fusion_risk` | `0.5` | openwaam/defects.py:241 |
+| field | `openwaam.defects:DefectMapCriteria.porosity_risk` | `0.5` | openwaam/defects.py:242 |
+| field | `openwaam.defects:DefectMapCriteria.gas_entrapment` | `None` | openwaam/defects.py:243 |
+| field | `openwaam.defects:DefectMapCriteria.plate_fusion_deficit` | `(0.0, 0.15)` | openwaam/defects.py:247 |
+| field | `openwaam.defects:DefectMapCriteria.plate_fusion_at` | `'interface'` | openwaam/defects.py:248 |
+| field | `openwaam.defects:DefectMapCriteria.min_region_voxels` | `1` | openwaam/defects.py:253 |
+| param | `openwaam.defects:DefectMap.plot(path)` | `None` | openwaam/defects.py:325 |
+| param | `openwaam.defects:DefectMap.plot(title)` | `None` | openwaam/defects.py:325 |
+| param | `openwaam.defects:defect_map(criteria)` | `None` | openwaam/defects.py:375 |
+| param | `openwaam.defects:defect_map(map_criteria)` | `None` | openwaam/defects.py:375 |
 
 ## openwaam.materials
 
@@ -755,34 +755,34 @@ A parameter default only acts when the caller leaves that argument out; append `
 | field | `openwaam.server.jobs:JobSpec.arm` | `'abb_irb2600'` | openwaam/server/jobs.py:53 |
 | field | `openwaam.server.jobs:JobSpec.level` | `'plan'` | openwaam/server/jobs.py:54 |
 | field | `openwaam.server.jobs:JobSpec.current` | `164.0` | openwaam/server/jobs.py:56 |
-| field | `openwaam.server.jobs:JobSpec.transfer_mode` | `'gmaw'` | openwaam/server/jobs.py:57 |
-| field | `openwaam.server.jobs:JobSpec.arc_power_W` | `None` | openwaam/server/jobs.py:58 |
-| field | `openwaam.server.jobs:JobSpec.voltage` | `17.8` | openwaam/server/jobs.py:59 |
-| field | `openwaam.server.jobs:JobSpec.wire_feed` | `4.0` | openwaam/server/jobs.py:60 |
-| field | `openwaam.server.jobs:JobSpec.travel_speed` | `6.0` | openwaam/server/jobs.py:61 |
-| field | `openwaam.server.jobs:JobSpec.wire_diameter` | `1.2` | openwaam/server/jobs.py:62 |
-| field | `openwaam.server.jobs:JobSpec.interpass_C` | `200.0` | openwaam/server/jobs.py:63 |
-| field | `openwaam.server.jobs:JobSpec.units` | `'mm'` | openwaam/server/jobs.py:64 |
-| field | `openwaam.server.jobs:JobSpec.size_mm` | `0.0` | openwaam/server/jobs.py:65 |
-| field | `openwaam.server.jobs:JobSpec.image_kind` | `'auto'` | openwaam/server/jobs.py:66 |
-| field | `openwaam.server.jobs:JobSpec.height_mm` | `0.0` | openwaam/server/jobs.py:67 |
-| field | `openwaam.server.jobs:JobSpec.bore_mm` | `0.0` | openwaam/server/jobs.py:68 |
-| field | `openwaam.server.jobs:JobSpec.reorient` | `True` | openwaam/server/jobs.py:69 |
-| field | `openwaam.server.jobs:JobSpec.max_build_time_h` | `0.0` | openwaam/server/jobs.py:71 |
-| field | `openwaam.server.jobs:JobSpec.max_distortion_mm` | `0.0` | openwaam/server/jobs.py:72 |
-| field | `openwaam.server.jobs:JobSpec.min_boiling_margin_C` | `0.0` | openwaam/server/jobs.py:73 |
-| field | `openwaam.server.jobs:JobSpec.max_bead_width_error_pct` | `0.0` | openwaam/server/jobs.py:74 |
-| param | `openwaam.server.jobs:load_part(max_size_m)` | `MAX_SIZE_M` | openwaam/server/jobs.py:154 |
-| param | `openwaam.server.jobs:run_job(progress)` | `None` | openwaam/server/jobs.py:208 |
-| param | `openwaam.server.jobs:run_job(max_size_m)` | `MAX_SIZE_M` | openwaam/server/jobs.py:208 |
-| param | `openwaam.server.jobs:run_job(max_weld_m)` | `600.0` | openwaam/server/jobs.py:208 |
-| param | `openwaam.server.jobs:run_job(pool_options)` | `None` | openwaam/server/jobs.py:208 |
-| param | `openwaam.server.jobs:_scene(max_points)` | `9000` | openwaam/server/jobs.py:299 |
-| param | `openwaam.server.jobs:_scene(max_frames)` | `240` | openwaam/server/jobs.py:299 |
-| param | `openwaam.server.jobs:_defect_modes(max_voxels)` | `60000` | openwaam/server/jobs.py:332 |
-| param | `openwaam.server.jobs:_melt_pool(h)` | `0.0005` | openwaam/server/jobs.py:359 |
-| param | `openwaam.server.jobs:_melt_pool(t_end)` | `3.0` | openwaam/server/jobs.py:359 |
-| param | `openwaam.server.jobs:_melt_pool(frames)` | `60` | openwaam/server/jobs.py:359 |
+| field | `openwaam.server.jobs:JobSpec.voltage` | `17.8` | openwaam/server/jobs.py:57 |
+| field | `openwaam.server.jobs:JobSpec.wire_feed` | `4.0` | openwaam/server/jobs.py:58 |
+| field | `openwaam.server.jobs:JobSpec.travel_speed` | `6.0` | openwaam/server/jobs.py:59 |
+| field | `openwaam.server.jobs:JobSpec.wire_diameter` | `1.2` | openwaam/server/jobs.py:60 |
+| field | `openwaam.server.jobs:JobSpec.interpass_C` | `200.0` | openwaam/server/jobs.py:61 |
+| field | `openwaam.server.jobs:JobSpec.units` | `'mm'` | openwaam/server/jobs.py:62 |
+| field | `openwaam.server.jobs:JobSpec.size_mm` | `0.0` | openwaam/server/jobs.py:63 |
+| field | `openwaam.server.jobs:JobSpec.image_kind` | `'auto'` | openwaam/server/jobs.py:64 |
+| field | `openwaam.server.jobs:JobSpec.height_mm` | `0.0` | openwaam/server/jobs.py:65 |
+| field | `openwaam.server.jobs:JobSpec.bore_mm` | `0.0` | openwaam/server/jobs.py:66 |
+| field | `openwaam.server.jobs:JobSpec.reorient` | `True` | openwaam/server/jobs.py:67 |
+| field | `openwaam.server.jobs:JobSpec.max_build_time_h` | `0.0` | openwaam/server/jobs.py:69 |
+| field | `openwaam.server.jobs:JobSpec.max_distortion_mm` | `0.0` | openwaam/server/jobs.py:70 |
+| field | `openwaam.server.jobs:JobSpec.min_boiling_margin_C` | `0.0` | openwaam/server/jobs.py:71 |
+| field | `openwaam.server.jobs:JobSpec.max_bead_width_error_pct` | `0.0` | openwaam/server/jobs.py:72 |
+| field | `openwaam.server.jobs:JobSpec.transfer_mode` | `'gmaw'` | openwaam/server/jobs.py:74 |
+| field | `openwaam.server.jobs:JobSpec.arc_power_W` | `None` | openwaam/server/jobs.py:75 |
+| param | `openwaam.server.jobs:load_part(max_size_m)` | `MAX_SIZE_M` | openwaam/server/jobs.py:155 |
+| param | `openwaam.server.jobs:run_job(progress)` | `None` | openwaam/server/jobs.py:209 |
+| param | `openwaam.server.jobs:run_job(max_size_m)` | `MAX_SIZE_M` | openwaam/server/jobs.py:209 |
+| param | `openwaam.server.jobs:run_job(max_weld_m)` | `600.0` | openwaam/server/jobs.py:209 |
+| param | `openwaam.server.jobs:run_job(pool_options)` | `None` | openwaam/server/jobs.py:209 |
+| param | `openwaam.server.jobs:_scene(max_points)` | `9000` | openwaam/server/jobs.py:300 |
+| param | `openwaam.server.jobs:_scene(max_frames)` | `240` | openwaam/server/jobs.py:300 |
+| param | `openwaam.server.jobs:_defect_modes(max_voxels)` | `60000` | openwaam/server/jobs.py:333 |
+| param | `openwaam.server.jobs:_melt_pool(h)` | `0.0005` | openwaam/server/jobs.py:360 |
+| param | `openwaam.server.jobs:_melt_pool(t_end)` | `3.0` | openwaam/server/jobs.py:360 |
+| param | `openwaam.server.jobs:_melt_pool(frames)` | `60` | openwaam/server/jobs.py:360 |
 
 ## openwaam.solids
 

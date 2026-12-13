@@ -54,8 +54,6 @@ class JobSpec:
     level: str = "plan"                 # 'plan': beads, robot, programs. 'build': + thermal simulation, defect modes.
                                         # 'full': + a melt-pool run, distortion and the sealed build record
     current: float = 164.0              # A
-    transfer_mode: str = "gmaw"
-    arc_power_W: float | None = None
     voltage: float = 17.8               # V
     wire_feed: float = 4.0              # m/min
     travel_speed: float = 6.0           # mm/s
@@ -72,6 +70,9 @@ class JobSpec:
     max_distortion_mm: float = 0.0
     min_boiling_margin_C: float = 0.0
     max_bead_width_error_pct: float = 0.0
+
+    transfer_mode: str = "gmaw"
+    arc_power_W: float | None = None
 
     @classmethod
     def from_form(cls, form) -> "JobSpec":

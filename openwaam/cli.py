@@ -86,7 +86,7 @@ def main(argv=None):
                            distortion=None if a.distortion == "none" else a.distortion, part_id=a.part_id, operator=a.operator,
                            verbose=not a.quiet)
         print(f"{rec['verdict']}  ->  {a.out or f'out/certify_{Path(a.case).stem}'}/report.html")
-        return 0 if not rec["failed_checks"] else 2
+        return 0 if rec["verdict"] == "meets the stated limits" else 2
     if a.command == "verify":
         from .certify import compare_with_log, verify_record
         if not a.case:
@@ -142,7 +142,8 @@ def main(argv=None):
                                                   material=a.material, outdir=out, voxel=a.voxel,
                                                   interpass_temperature=a.interpass, verbose=not a.quiet)
         if not a.quiet:
-            print(f"defect score {rep.score:.3f}; results written to {out}/")
+            score = "not resolved" if rep.score is None else f"{rep.score:.3f}"
+            print(f"Defect score {score}. Results written to {out}/")
         return 0
     if not a.case:
         ap.error("a case file is required")
