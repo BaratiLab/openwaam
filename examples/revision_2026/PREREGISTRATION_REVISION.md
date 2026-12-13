@@ -478,3 +478,8 @@ The thermal history is the same for all.
 (16) 2026-12-09 — Unit correction to amendments (1), (6) and (15). This changes no rule or result.
   - J is dimensionless: J = (MAE_peak + MAE_pre + RMSE_cool)/2.2 K (`metrics.SIGMA_K`). Where those amendments give J "in K" (13.47 K, 7.43 K, "0–3.3 K", "±6 K"), the numbers are J in units of the 2.2 K tolerance.
   - The decision rules use MAE_peak and MAE_pre in kelvin, and are unaffected.
+
+(17) 2026-12-12 — Physics development resumes for main. Campaign pinned to tag
+`campaign-0.14.0` (36b5165). Use a separate worktree for reproductions.
+Three profiles per development case supersede the single-attempt proposal.
+All such comparisons use already opened data and are post hoc. No score changes.
