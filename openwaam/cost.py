@@ -83,7 +83,7 @@ def cost_of_build(plan, model, material, rates: CostRates | None = None) -> dict
     mass = tp.deposited_volume(proc.bead_area) * material.rho
     arc_time = tp.arc_time
     return build_cost(material.name, mass, arc_time, float(model.t - model.cfg.final_cooling),
-                      proc.voltage * proc.current * arc_time / 3.6e6, rates)
+                      proc.gross_power * arc_time / 3.6e6, rates)
 
 
 def cheapest_within(log, tolerance=0.02, score="score", cost="cost"):

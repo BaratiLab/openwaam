@@ -4,7 +4,21 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
+import warnings
 import numpy as np
+
+# (nominal, engineering range) for planning. Ranges are assumptions, not CIs.
+# [1] DuPont & Marder, Weld J 74 (1995), 406s–416s, A36 calorimetry.
+# [2] Pépe et al., Sci Technol Weld Join 16 (2011), 412–417.
+ARC_EFFICIENCY = {
+    "gmaw": (.80, (.75, .90)),           # retain OpenWAAM default, [1] measured .84
+    "gtaw": (.67, (.60, .75)),           # [1]
+    "paw": (.47, (.40, .55)),            # [1]
+    "cmt": (.85, (.80, .90)),            # [2] controlled dip
+    "short_circuit": (.85, (.78, .90)),  # [2] controlled dip proxy
+    "gmaw_pulsed": (.80, (.75, .85)),    # estimate, [2] slightly below controlled dip
+}
+
 
 # Wire melting, WFS = a I + b L I^2 (Lesnewich; Halmoy): a is melting by the arc at the wire tip,
 # b L I^2 is resistive heating of the wire between contact tip and arc (the electrode extension L).
@@ -21,7 +35,7 @@ class Process:
     # (Elsokaty et al. 2023). Current and wire feed are not independent: see equilibrium_current.
     current: float = 164.0          # A
     voltage: float = 17.8           # V
-    efficiency: float = 0.8         # arc thermal efficiency
+    efficiency: Optional[float] = None         # arc thermal efficiency
     wire_feed_speed: float = 4.0 / 60.0   # m/s  (4.0 m/min)
     wire_diameter: float = 1.2e-3   # m
     travel_speed: float = 8.0e-3    # m/s
@@ -29,9 +43,30 @@ class Process:
     melting_a: Optional[float] = None    # m/(s A); None: steel reference scaled to the wire diameter
     melting_b: Optional[float] = None    # 1/(s A^2); for wires other than steel both must be given
 
+    transfer_mode: str = "gmaw"
+    arc_power_W: Optional[float] = None  # waveform mean electrical power before efficiency
+
+    def __post_init__(self):
+        if self.transfer_mode not in ARC_EFFICIENCY:
+            raise ValueError(f"transfer_mode must be one of {tuple(ARC_EFFICIENCY)}")
+        if self.efficiency is None:
+            self.efficiency = ARC_EFFICIENCY[self.transfer_mode][0]
+        if self.arc_power_W is not None:
+            if not np.isfinite(self.arc_power_W) or self.arc_power_W < 0:
+                raise ValueError("arc_power_W must be finite and nonnegative")
+        elif self.transfer_mode in ("gmaw_pulsed", "cmt"):
+            warnings.warn("Mean voltage times mean current may misstate waveform power. "
+                          "Supply arc_power_W = mean(V(t) I(t)).", stacklevel=2)
+
+    @property
+    def gross_power(self):
+        return self.voltage * self.current if self.arc_power_W is None else self.arc_power_W
+
     @property
     def power(self) -> float:
         """Net arc power delivered to the workpiece, W."""
+        if self.arc_power_W is not None:
+            return self.efficiency * self.arc_power_W
         return self.efficiency * self.voltage * self.current
 
     @property
@@ -53,6 +88,9 @@ class Process:
     # ---- wire melting: how current, wire feed and torch height hang together ----
     def melting_constants(self):
         """(a, b) of WFS = a I + b L I^2 for this wire. The built-in values are for steel."""
+        if (self.melting_a is None) != (self.melting_b is None):
+            raise ValueError("Supply both melting_a and melting_b for non-reference wire. "
+                             "ER5356 and ER4043 have no built-in coefficients.")
         r = MELTING_REFERENCE["diameter"] / self.wire_diameter
         a = MELTING_REFERENCE["a"] * r ** 2 if self.melting_a is None else self.melting_a
         b = MELTING_REFERENCE["b"] * r ** 4 if self.melting_b is None else self.melting_b

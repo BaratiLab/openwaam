@@ -378,6 +378,8 @@ class ThermalModel:
                 f"heat source under-resolved: Goldak half width {1e3 * a:.2f} mm on {1e3 * dx:.2f} mm voxels. The arc power lands "
                 "in a few cells, so peak temperatures (and porosity from vaporisation) are overestimated. Use a finer voxel, "
                 "a wider source (goldak_a) or min_source_cells=1.75.")
+        if bead_width < 4 * dx and material.k_solid > 100:
+            self.warnings.append("High conductivity wall below four voxels across. Lateral conduction is under-resolved and peaks may be high.")
         if dx > bead_width:
             self.warnings.append(
                 f"voxel ({1e3 * dx:.2f} mm) wider than the track spacing ({1e3 * bead_width:.2f} mm): fusion between tracks is "

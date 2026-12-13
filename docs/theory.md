@@ -194,3 +194,12 @@ inertias, joint damping and torque limits in the bundled URDF are estimates.
 - Yokoi (2007) J. Comput. Phys. 226, 1985.
 - Chen, Yuan, Pan, Zhu, Ma, Ding, Li (2025) Int. J. Extrem. Manuf. 7, 022016
   (review of WAAM simulation approaches).
+
+### Power and material inputs in 0.16
+
+Specify gross waveform power as `Process(transfer_mode="cmt", arc_power_W=1300)`.
+Explicit efficiency wins over the mode lookup. CMT and pulsed operation warn when
+only mean voltage and current are provided. See `process.ARC_EFFICIENCY` for
+calorimetry and assumed ranges. Non-steel melting calculations require measured
+coefficients. The two-phase model uses effective constants. See
+`Material.provenance` for comparison sources and assumptions.

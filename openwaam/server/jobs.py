@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass
 import numpy as np
 
 from ..materials import MATERIALS, get_material
-from ..process import Process
+from ..process import ARC_EFFICIENCY, Process
 from ..robot import ARMS
 
 MAX_SIZE_M = 0.5            # largest part dimension the server accepts
@@ -54,6 +54,8 @@ class JobSpec:
     level: str = "plan"                 # 'plan': beads, robot, programs. 'build': + thermal simulation, defect modes.
                                         # 'full': + a melt-pool run, distortion and the sealed build record
     current: float = 164.0              # A
+    transfer_mode: str = "gmaw"
+    arc_power_W: float | None = None
     voltage: float = 17.8               # V
     wire_feed: float = 4.0              # m/min
     travel_speed: float = 6.0           # mm/s
@@ -79,6 +81,8 @@ class JobSpec:
             arm=_choice(form, "arm", d.arm, sorted(ARMS)),
             level=_choice(form, "level", d.level, LEVELS),
             current=_number(form, "current", d.current, 40, 400, "A"),
+            transfer_mode=_choice(form, "transfer_mode", d.transfer_mode, sorted(ARC_EFFICIENCY)),
+            arc_power_W=_number(form, "arc_power_W", None, 0, 50000, "W"),
             voltage=_number(form, "voltage", d.voltage, 8, 40, "V"),
             wire_feed=_number(form, "wire_feed", d.wire_feed, 0.5, 20, "m/min"),
             travel_speed=_number(form, "travel_speed", d.travel_speed, 1, 30, "mm/s"),
@@ -103,7 +107,8 @@ class JobSpec:
                                   min_boiling_margin_C=pos(self.min_boiling_margin_C), max_bead_width_error=pos(self.max_bead_width_error_pct, 0.01))
 
     def process(self) -> Process:
-        return Process(current=self.current, voltage=self.voltage, wire_feed_speed=self.wire_feed / 60.0,
+        return Process(transfer_mode=self.transfer_mode, arc_power_W=self.arc_power_W,
+                       current=self.current, voltage=self.voltage, wire_feed_speed=self.wire_feed / 60.0,
                        wire_diameter=self.wire_diameter * 1e-3, travel_speed=self.travel_speed * 1e-3)
 
 

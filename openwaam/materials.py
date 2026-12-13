@@ -6,7 +6,7 @@ heat before using results quantitatively. All units SI (K, kg, m, s).
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -36,6 +36,8 @@ class Material:
     poisson: float
     cte: float            # linear thermal expansion, 1/K
     yield_stress: float   # Pa
+
+    provenance: dict = field(default_factory=dict, compare=False, hash=False)
 
     def with_(self, **kw) -> "Material":
         return replace(self, **kw)
@@ -98,6 +100,21 @@ MATERIALS: dict[str, Material] = {
         molar_mass=0.027, emissivity=0.2, youngs=70e9, poisson=0.33,
         cte=2.4e-5, yield_stress=130e6),
 }
+
+
+# Handbook comparison references. Retain effective high-temperature inputs
+# separately from the room-temperature benchmarks in the audit.
+for _key, _ref in {
+    "IN718": "Special Metals INCONEL 718, SMC-045, physical constants",
+    "Al-5356": "ASM Handbook vol. 2, wrought Al-Mg alloys (5356)",
+    "Ti-6Al-4V": "TIMET TIMETAL 6-4 technical data sheet",
+}.items():
+    _props = {k: _ref + " (comparison, rounded model value)"
+              for k in ("rho", "T_solidus", "T_liquidus")}
+    _props.update({k: _ref + " (solid reference only, effective two-phase model estimate)"
+                   for k in ("k_solid", "k_liquid", "cp_solid", "cp_liquid")})
+    _props["emissivity"] = "OpenWAAM surface assumption, depends on oxidation"
+    MATERIALS[_key] = replace(MATERIALS[_key], provenance=_props)
 
 
 def get_material(name: str) -> Material:

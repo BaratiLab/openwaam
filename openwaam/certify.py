@@ -268,7 +268,7 @@ def build_record(plan, model, defect, material, outdir, criteria: AcceptanceCrit
         material=dict(name=material.name, T_solidus_K=material.T_solidus, T_liquidus_K=material.T_liquidus),
         process=dict(current_A=proc.current, voltage_V=proc.voltage, efficiency=proc.efficiency,
                      wire_feed_m_min=proc.wire_feed_speed * 60, wire_diameter_mm=proc.wire_diameter * 1e3,
-                     travel_speed_mm_s=proc.travel_speed * 1e3, heat_input_J_mm=proc.efficiency * proc.voltage * proc.current / proc.travel_speed * 1e-3,
+                     travel_speed_mm_s=proc.travel_speed * 1e3, heat_input_J_mm=proc.power / proc.travel_speed * 1e-3,
                      current_for_this_wire_feed_A=I_eq),
         plan=dict(layers=plan.toolpath.n_layers, weld_length_m=plan.toolpath.weld_length, arc_time_s=plan.toolpath.arc_time,
                   bead_width_mm=plan.step_over * 1e3, layer_height_mm=plan.layer_height * 1e3,

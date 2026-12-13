@@ -282,7 +282,8 @@ class MeltPoolSim:
         cfg, material, process = self.cfg, self.mat, self.proc
         self.current = float(current)
         self.voltage = float(process.voltage if voltage is None else voltage)
-        power = process.efficiency * self.voltage * self.current
+        power = (process.power if process.arc_power_W is not None else
+                 process.efficiency * self.voltage * self.current)
         if cfg.transfer != "none":
             dh = float(material.enthalpy(self.T_drop) - material.enthalpy(cfg.T_ambient))
             self.P_droplets = material.rho * process.volume_rate * dh
