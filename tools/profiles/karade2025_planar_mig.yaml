@@ -1,0 +1,31 @@
+description: >
+  Karade et al. (2025), Metals 15, 71, doi:10.3390/met15010071. Impeller, planar double slicing, MIG (Fronius CMT),
+  ER70S-6, 1.2 mm wire, on a 20 mm x 180 mm mild-steel plate. Table 2 settings; single bead about 2.4 x 1.9 mm;
+  track spacing 2 mm. Interlayer milling (1.6-1.9 mm deposited, milled to 1.5 mm) and five-axis motion are not modelled.
+  Run:  python tools/override_defaults.py job -c tools/profiles/karade2025_planar_mig.yaml --stl IMPELLER.stl
+
+overrides:
+  bead.aspect_ratio: 1.263            # 2.4 / 1.9, paper's single MIG bead (Section 3)
+  plan.step_over_mm: 2.0              # Table 2; layer height then = wire area / 2.0 mm (1.39 mm)
+  thermal.substrate_thickness_m: 0.020
+  thermal.substrate_size_m: [0.18, 0.18]   # paper: 180 mm disc; the model takes rectangles
+  server.thermal_voxel_mm: 1.5        # instead of the server's 3 mm for public jobs
+  server.pool_h_m: 0.0003             # melt pool 0.3 mm grid ...
+  server.pool_time_s: 4.0             # ... for 4 s
+  distortion.setting: block           # solid multi-bead section; 'isotropic' (server default) failed on this part
+  distortion.coarsen: [6, 6, 1]       # keeps elements near 9 mm on the 1.5 mm grid
+  server.job_timeout_s: 21600
+  server.max_weld_m: 2000
+
+job:                                  # openwaam.server.jobs.JobSpec fields (same as the web form)
+  material: ER70S-6
+  current: 110                        # A, Table 2
+  voltage: 11.4                       # V, Table 2 (1254 W)
+  wire_feed: 2.5                      # m/min, Table 2
+  travel_speed: 16.67                 # mm/s (1000 mm/min), Table 2
+  wire_diameter: 1.2                  # mm
+  interpass_C: 200                    # assumed: the paper gives none
+  arm: abb_irb2600                    # simulated; the paper used a five-axis CNC
+  level: full
+  units: mm
+  max_weld_m: 2000

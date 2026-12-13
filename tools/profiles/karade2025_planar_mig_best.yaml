@@ -1,0 +1,50 @@
+description: >
+  Karade et al. (2025), Metals 15, 71, doi:10.3390/met15010071. Impeller, planar double slicing, MIG (Fronius CMT),
+  ER70S-6, 1.2 mm wire, on a 20 mm x 180 mm mild-steel plate (Table 2 settings, 2 mm track spacing).
+  "Best" profile (run 3): the plan of karade2025_planar_mig.yaml plus thermal, defect, part-voxel and distortion settings
+  chosen on a 40 mm, 6-layer calibration disc (waam_build_example/run3_calibration): the run 2 settings put 22 % of
+  the disc into "vaporisation" porosity at a 3844 C peak; these give a 2067 C peak, 0 % porosity and 1.1 % lack of fusion.
+  Interlayer milling (1.6-1.9 mm deposited, milled to 1.5 mm) and five-axis motion are not modelled.
+  Run:  python tools/override_defaults.py job -c tools/profiles/karade2025_planar_mig_best.yaml --stl IMPELLER.stl
+
+overrides:
+  # --- plan: the paper's bead and track spacing; layer height from mass conservation (2.77 mm2 / 2.0 mm = 1.385 mm)
+  plan.bead_width_mm: 2.4               # single MIG bead, Karade Section 3
+  plan.bead_height_mm: 1.9
+  plan.step_over_mm: 2.0                # Table 2
+  server.part_voxel_mm: 0.5             # STL read at 0.5 mm: 441 cm3 against 428.85 (default 1.24 mm: 469 cm3, +9 %)
+  # --- part-scale thermal
+  thermal.substrate_thickness_m: 0.020  # paper: 20 mm plate ...
+  thermal.substrate_size_m: [0.18, 0.18]   # ... 180 mm disc (the model takes rectangles)
+  server.thermal_voxel_mm: 1.0          # 1 mm in plane ...
+  thermal.voxel_z_m: 0.00069258         # ... and two cells per 1.385 mm layer, so the plate's top cell is 0.35 mm deep
+  thermal.goldak_a_m: 0.0025            # Goldak source sized for a GMAW arc, not from the bead: with a = 0.6 x 2.0 mm
+  thermal.goldak_b_m: 0.0028            #   on 1-1.5 mm cells the power lands in a few cells (3844-5987 C peaks)
+  thermal.goldak_cf_m: 0.0025
+  thermal.goldak_cr_m: 0.006
+  thermal.source_depth_layers: 1.0      # source centred on the surface the arc acts on (plate, then previous layer)
+  thermal.deposit_superheat_K: 500      # droplets arrive superheated (the melt-pool model uses 600 K); code: 100 K
+  # --- defects: judge fusion to the plate on the shared face, as beads have been since 0.13
+  defects.plate_fusion_at: interface
+  # --- melt pool: the grid of the bead validation (docs/validation.md, 0.4 mm), long enough for a steady stretch
+  server.pool_h_m: 0.0004
+  server.pool_time_s: 4.0
+  # --- distortion: 'isotropic' (server) blew up on this part in run 1
+  distortion.setting: block
+  distortion.coarsen: [6, 6, 2]         # 6 x 6 x 1.385 mm elements
+  # --- limits
+  server.job_timeout_s: 43200
+  server.max_weld_m: 2000
+
+job:
+  material: ER70S-6
+  current: 110                          # A, Table 2
+  voltage: 11.4                         # V, Table 2 (1254 W)
+  wire_feed: 2.5                        # m/min, Table 2
+  travel_speed: 16.67                   # mm/s (1000 mm/min), Table 2
+  wire_diameter: 1.2                    # mm
+  interpass_C: 200                      # assumed: the paper gives none
+  arm: abb_irb2600                      # simulated; the paper used a five-axis CNC
+  level: full
+  units: mm
+  max_weld_m: 2000
