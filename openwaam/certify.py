@@ -266,7 +266,7 @@ def build_record(plan, model, defect, material, outdir, criteria: AcceptanceCrit
                   size_mm=[float(v * 1e3) for v in plan.toolpath.summary()["size"]]),
         operator=operator,
         material=dict(name=material.name, T_solidus_K=material.T_solidus, T_liquidus_K=material.T_liquidus),
-        process=dict(current_A=proc.current, voltage_V=proc.voltage, efficiency=proc.efficiency,
+        process=dict(transfer_mode=proc.transfer_mode, arc_power_W=proc.arc_power_W, current_A=proc.current, voltage_V=proc.voltage, efficiency=proc.efficiency,
                      wire_feed_m_min=proc.wire_feed_speed * 60, wire_diameter_mm=proc.wire_diameter * 1e3,
                      travel_speed_mm_s=proc.travel_speed * 1e3, heat_input_J_mm=proc.power / proc.travel_speed * 1e-3,
                      current_for_this_wire_feed_A=I_eq),
@@ -276,7 +276,8 @@ def build_record(plan, model, defect, material, outdir, criteria: AcceptanceCrit
                   energy_kWh=float(s["energy_in"] / 3.6e6), robot=info, feature_power=dict(plan.feature_power)),
         layers=layers,
         evidence=dict(
-            thermal=dict(voxel_mm=[float(v * 1e3) for v in model.d], peak_temperature_K=float(np.nanmax(model.Tpeak)),
+            thermal=dict(energy_evaporated_J=s["energy_evaporated_J"], energy_capped_J=s["energy_capped_J"],
+                         voxel_mm=[float(v * 1e3) for v in model.d], peak_temperature_K=float(np.nanmax(model.Tpeak)),
                          interpass_limit_C=lim_T, highest_interpass_temperature_C=Tmax),
             defect_map=dict(summary=ds, regions=defect.regions[:200], regions_listed=min(len(defect.regions), 200),
                             regions_total=len(defect.regions), map_criteria=asdict(defect.criteria),
@@ -319,6 +320,9 @@ def build_record(plan, model, defect, material, outdir, criteria: AcceptanceCrit
     rec["checks"] = checks
     failed = [c["id"] for c in checks if c["result"] == "fail"]
     rec["verdict"] = "does not meet the stated limits" if failed else "meets the stated limits"
+    if not failed and any(c["limit"] is not None and c["result"] == "not evaluated"
+                          and "lack_of_fusion" in c["id"] for c in checks):
+        rec["verdict"] = "incomplete: lack of fusion not resolved"
     rec["failed_checks"] = failed
     rec["not_evaluated"] = [c["id"] for c in checks if c["result"] == "not evaluated"]
     manifest = {}

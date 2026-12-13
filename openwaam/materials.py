@@ -106,13 +106,20 @@ MATERIALS: dict[str, Material] = {
 # separately from the room-temperature benchmarks in the audit.
 for _key, _ref in {
     "IN718": "Special Metals INCONEL 718, SMC-045, physical constants",
-    "Al-5356": "ASM Handbook vol. 2, wrought Al-Mg alloys (5356)",
+    "Al-5356": "Chen et al. 2021, doi:10.3390/ma14051061, Fig. 3",
     "Ti-6Al-4V": "TIMET TIMETAL 6-4 technical data sheet",
 }.items():
     _props = {k: _ref + " (comparison, rounded model value)"
               for k in ("rho", "T_solidus", "T_liquidus")}
     _props.update({k: _ref + " (solid reference only, effective two-phase model estimate)"
                    for k in ("k_solid", "k_liquid", "cp_solid", "cp_liquid")})
+    for _liquid in ("cp_liquid", "k_liquid"):
+        _props[_liquid] = "OpenWAAM liquid estimate, unverified"
+    if _key == "Al-5356":
+        for _value in ("T_solidus", "T_liquidus", "rho"):
+            _props[_value] = "OpenWAAM Al-Mg estimate, unverified"
+    if _key == "Ti-6Al-4V":
+        _props["T_solidus"] = "OpenWAAM Ti alloy estimate, unverified"
     _props["emissivity"] = "OpenWAAM surface assumption, depends on oxidation"
     MATERIALS[_key] = replace(MATERIALS[_key], provenance=_props)
 

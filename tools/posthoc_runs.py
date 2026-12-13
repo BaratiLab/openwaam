@@ -13,7 +13,7 @@ env = dict(os.environ, NUMBA_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", OMP_NUM_
            NUMBA_THREADING_LAYER="omp", MKL_NUM_THREADS="1", PYTHONUNBUFFERED="1")
 cli = [sys.executable, tools / "override_defaults.py"]
 jobs = [(group, str(case), i) for group, cases in {
-    "impeller": ["Al-5356", "Ti-6Al-4V", "ER70S-6", "IN718"],
+    "impeller": ["Al-5356", "Ti-6Al-4V", "ER70S-6", "IN718", "316L"],
     "dellarre": ["idle2","idle30"], "pioneer": ["M1_"+str(x) for x in (60,0,30,90,120,240)],
     "elsokaty": [1,2,3]}.items() for case in cases for i in range(1,4)]
 

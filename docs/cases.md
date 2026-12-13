@@ -85,3 +85,13 @@ The fields of [`ThermalConfig`](api/partscale.md): `voxel`, `substrate_thickness
 `length`, `weave_amplitude`, `weave_frequency`, `arm`, `part_position`, and the fields of
 [`CouplingConfig`](api/coupling.md): `robot_dynamics`, `self_regulation`, `height_control`,
 `ctwd_set`, `arc_length`, `dI_dctwd` (unset: current from wire melting), `height_gain`, and others.
+
+### Physics profiles
+
+In 0.16, the process section accepts `transfer_mode` and `arc_power_W`.
+The latter is electrical power before efficiency. Supply efficiency explicitly
+to override the mode value. Use `openwaam-overrides list` to find parameter
+names, then `openwaam thermal wall --set 'thermal.h_base!=30'` to force
+a parameter even if the case file supplies its own value. Profiles also work
+with `--profile FILE` and `openwaam.overrides.apply_profiles(FILE)`.
+Use a fresh Python process per independent profile.

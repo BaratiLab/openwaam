@@ -1,5 +1,5 @@
 """Bitwise 0.15 checkpoints at 2 s, before running multi-hour examples."""
-import numpy as np
+import numba
 from openwaam import Process, get_material
 from openwaam.partscale import ThermalModel, ThermalConfig
 from openwaam.robot import Toolpath, plan_tcp_trajectory, BeadModel
@@ -26,9 +26,15 @@ def checkpoints():
 
 
 def test_legacy_checkpoints():
-    assert dict(checkpoints()) == GOLDEN
+    # Pin reduction order. Checked against git archive ec5388d on 1,2,3,4,8 threads.
+    previous = numba.get_num_threads()
+    try:
+        numba.set_num_threads(1)
+        assert dict(checkpoints()) == GOLDEN
+    finally:
+        numba.set_num_threads(previous)
 
 
 GOLDEN = {'Ding': (3058.3246290302213, 86.31906402576907, 297.0),
-          'M1_60': (2245.100195223626, 27.50538841932943, 294.4133332888285),
+          'M1_60': (2245.100195223626, 27.505388419329428, 294.4133332888285),
           'impeller': (3732.0693384629376, 189.89978617505005, 300.0000557451663)}

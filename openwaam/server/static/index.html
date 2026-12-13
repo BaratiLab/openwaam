@@ -351,13 +351,17 @@ async function done(res) {
   }
   if (res.pool) g.append(card("Melt pool bead", `${res.pool.bead_width_mm} × ${res.pool.bead_height_mm} mm`, `planned ${p.bead_width_mm} × ${p.layer_height_mm} · hottest ${res.pool.peak_temperature_C} °C`));
   if (res.distortion) g.append(card("Distortion, rough", `${res.distortion.max_displacement_mm.toFixed(2)} mm`, `plate bow ${res.distortion.plate_bow_mm.toFixed(2)} mm · order of magnitude`));
-  if (res.record) g.append(card("Build record", res.record.failed.length ? `${res.record.failed.length} check${res.record.failed.length > 1 ? "s" : ""} failed` : "meets the limits", `${res.record.checks.filter((c) => c.result === "pass").length} pass · ${res.record.not_evaluated.length} not judged`, res.record.failed.length ? "bad" : "ok"));
+  if (res.record) g.append(card("Build record", res.record.verdict?.startsWith("incomplete") ? "incomplete" : res.record.failed.length ? `${res.record.failed.length} check${res.record.failed.length > 1 ? "s" : ""} failed` : "meets the limits", `${res.record.checks.filter((c) => c.result === "pass").length} pass · ${res.record.not_evaluated.length} not judged`, res.record.failed.length ? "bad" : "ok"));
   R.append(g);
   const notes = el("ul", "notes");
   res.warnings.forEach((w) => notes.append(el("li", "w", w)));
   if (res.part.build_direction !== "+z") notes.append(el("li", null, `The part was turned so that ${res.part.build_direction} points up: that direction overhangs least.`));
   if (res.part.source && res.part.source !== "mesh") notes.append(el("li", "w", `The solid was made from one photo (${res.part.source}). Check in the view that it is the part you meant.`));
-  if (th) notes.append(el("li", null, `The defect map marks ${th.lack_of_fusion_fraction == null ? "an unresolved fraction" : (100 * th.lack_of_fusion_fraction).toFixed(1) + " %"} of the part as possible lack of fusion and ${(100 * (th.porosity_fraction || 0)).toFixed(1)} % as possible porosity. It is a screening map with uncalibrated thresholds; the porosity share follows the model's overheated pool and is not a prediction.`));
+  if (th) {
+    const lof = th.lack_of_fusion_fraction == null ? "Lack of fusion is not resolved." :
+      `Possible lack of fusion in ${(100 * th.lack_of_fusion_fraction).toFixed(1)}% of evaluated cells.`;
+    notes.append(el("li", null, `${lof} Possible porosity in ${(100 * th.porosity_fraction).toFixed(1)}% of the part. The screening thresholds are uncalibrated.`));
+  }
   notes.append(el("li", null, "Not checked: collisions between torch and part, and the programs on a real controller. Tool and work-object data in the RAPID file are placeholders."));
   if (res.cost) notes.append(el("li", null, "Cost uses default rates and leaves out the plate, heat treatment, machining and inspection."));
   R.append(el("h2", null, "Read this first"), notes);

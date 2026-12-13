@@ -38,6 +38,7 @@ all = ["pybullet>=3.2", "scikit-image>=0.20", "pytest", "build", "scikit-learn>=
 
 [project.scripts]
 openwaam = "openwaam.cli:main"
+openwaam-overrides = "openwaam.overrides:main"
 
 [tool.setuptools.packages.find]
 include = ["openwaam*"]

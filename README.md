@@ -192,7 +192,25 @@ the robot motion, the programs and a simulated build come back, replayed in 3-D.
 
 ## Changing defaults to match a paper (`tools/override_defaults.py`)
 
-*Written mainly for LLM agents that compare OpenWAAM with published builds.*
+Use the same profile in the installed CLI, in scripts or in the checkout.
+The changes apply to this Python process and its OpenWAAM job workers.
+Only load profiles you trust. Direct addresses can replace Python objects.
+
+```bash
+openwaam-overrides list --grep evaporation
+openwaam-overrides check -c tools/profiles/best_dellarre.yaml
+openwaam thermal wall --profile tools/profiles/best_pioneer_thermal.yaml --set 'thermal.h_base!=30'
+```
+
+```python
+from openwaam import overrides
+overrides.apply_profiles("tools/profiles/best_elsokaty.yaml", settings=["meltpool.tau_max=3.0"])
+```
+
+A parameter name followed by `!` forces the value even when a case passes it
+explicitly. Otherwise constructor defaults apply only to omitted arguments.
+The separate `job` section is used by `openwaam-overrides job`.
+See [the 0.16 changes](CHANGELOG.md) and [material assumptions](docs/theory.md).
 
 Many inputs of a published build are not on the web form or in a case file. Some are defaults: bead
 width/height 3.5, track spacing 0.738 × width, a 12 mm plate, the server's 3 mm thermal grid. Some are numbers
@@ -215,8 +233,8 @@ python tools/override_defaults.py audit --out docs/knobs.md                     
 
 | | file | what it holds |
 |---|---|---|
-| named knobs | `python tools/override_defaults.py list` | 118 knobs that matter for comparisons, grouped: bead and plan, process, materials, part-scale thermal, defects and acceptance, distortion, melt pool, server, robot, cost |
-| every default | [docs/knobs.md](docs/knobs.md) | generated inventory of all 710 function defaults, dataclass fields and module constants, each with an address |
+| named knobs | `python tools/override_defaults.py list` | 135 knobs that matter for comparisons, grouped: bead and plan, process, materials, part-scale thermal, defects and acceptance, distortion, melt pool, server, robot, cost |
+| every default | [docs/knobs.md](docs/knobs.md) | generated inventory of all function defaults, dataclass fields and module constants, each with an address |
 | literals inside functions | [docs/hardcoded.md](docs/hardcoded.md) | the numbers no address reaches; for each, the knob that replaces it, the setting that already covers it, or "not overridable" |
 
 **Keys.** A key is a named knob (`bead.aspect_ratio`) or an address of any value:

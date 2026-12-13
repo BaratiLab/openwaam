@@ -68,7 +68,12 @@ def main(argv=None):
     ap.add_argument("--part-id", help="certify: identifier written into the record")
     ap.add_argument("--operator", help="certify: who the record is for")
     ap.add_argument("--log", help="verify: CSV log of the real build to compare with the record (one row per layer)")
+    ap.add_argument("--profile", action="append", default=[], help="trusted YAML overrides (repeatable)")
+    ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override a named parameter")
     a = ap.parse_args(argv)
+    if a.profile or a.set:
+        from .overrides import apply_profiles, print_changes
+        print_changes(apply_profiles(*a.profile, settings=a.set, workers=a.command == "serve"), file=sys.stderr)
     if a.command == "certify":
         from .certify import AcceptanceCriteria, certify_part
         from .solids import VoxelSolid

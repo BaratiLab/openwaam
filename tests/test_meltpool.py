@@ -131,3 +131,22 @@ def test_sessile_drop_takes_the_set_contact_angle(theta, tol):
     width = al[:, 0, ks].sum() * h
     cap = np.degrees(2 * np.arctan(2 * height / width))
     assert abs(cap - theta) < tol
+
+
+def test_surface_momentum_and_balanced_radial_traction():
+    proc = Process()
+    sim = MeltPoolSim(STEEL, proc, MeltPoolConfig())
+    off = MeltPoolSim(STEEL, proc, MeltPoolConfig(droplet_impact=False))
+    assert sim.arc_force - off.arc_force == pytest.approx(STEEL.rho * proc.volume_rate * sim.cfg.droplet_speed)
+    shape = (14, 14, 8)
+    zeros = np.zeros(shape)
+    alpha = zeros.copy()
+    alpha[:, :, :4] = 1.
+    g = zeros.copy()
+    g[:, :, 3:5] = 500.
+    fx, fy, fz = (zeros.copy() for _ in range(3))
+    K.interface_forces(alpha, alpha, zeros, zeros, zeros, np.ones(shape), g, zeros, zeros,
+                       fx, fy, fz, STEEL.rho, 5., .001, 0., 0., 1800., .006, .006, 0., .002,
+                       False, 0., .002, .004, np.zeros(shape[:2], dtype=int), STEEL.thermal_array(), 3., .002)
+    assert np.max(fx) > 0 and np.max(fy) > 0
+    assert np.allclose([fx.sum(), fy.sum(), fz.sum()], 0, atol=1e-9)

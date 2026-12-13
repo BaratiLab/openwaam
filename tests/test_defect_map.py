@@ -93,3 +93,36 @@ def test_lack_of_fusion_is_judged_at_the_shared_face_not_half_a_voxel_below_it()
         f["peak_temperature"][:, :, 3] = above
         assert defect_map(f, DefectCriteria(fusion_at="centre")).summary()["lack_of_fusion"]["fraction"] > 0.05
         assert defect_map(f).summary()["lack_of_fusion"]["fraction"] == 0.0
+
+
+def test_low_occupancy_and_unresolved_wall():
+    f = _fields()
+    f["phi"] = np.ones_like(f["born"], dtype=float)
+    f["reheat_peak"][4, 5, 2] = 100.
+    f["phi"][4, 5, 3] = .25
+    assert not np.nan_to_num(defect_map(f).lof[4, 5, 2])
+    f["born"][:, 2:, :] = False
+    f["bead_width"] = .005
+    f["bead_direction"] = np.zeros(f["born"].shape+(2,))
+    f["bead_direction"][...,0] = 1.
+    lof = defect_map(f).summary()["lack_of_fusion"]
+    assert lof["status"] == "not resolved" and lof["fraction"] is None
+    assert lof["required_voxel_mm"] == 1.25
+
+
+def test_cold_lap_survives_occupancy_filter():
+    from openwaam import Process, get_material
+    from openwaam.robot import Toolpath, plan_tcp_trajectory
+    from openwaam.partscale import ThermalModel, ThermalConfig
+    proc = Process(current=125, voltage=15.)
+    tp = Toolpath(travel_speed=proc.travel_speed, layer_height=.002, bead_width=.006)
+    for k in range(4):
+        z = (k+1)*.002
+        tp.weld([[0,0,z],[.018,0,z]], layer=k, power=.4 if k == 2 else 1.)
+        tp.dwell(600. if k == 1 else 5., layer=k)
+    m = ThermalModel(get_material("ER70S-6"), proc, plan_tcp_trajectory(tp), .006, .002,
+                     ThermalConfig(voxel=.0015, substrate_margin=.004, substrate_thickness=.004, final_cooling=0))
+    m.run(verbose=False)
+    fields = m.fields()
+    assert m.d[2] == .001 and np.all((fields["phi"] >= 0) & (fields["phi"] <= 1))
+    assert (defect_map(fields).lof[fields["layer"] == 1] >= .5).any()

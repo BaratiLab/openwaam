@@ -81,7 +81,7 @@ class DefectReport:
     risk: dict            # indicator -> 0..1 map, NaN outside the part
     fraction: dict        # indicator -> share of the part's voxels with risk > 0.5
     mean: dict            # indicator -> mean risk
-    score: float          # weighted sum of the fractions, lower is better
+    score: float | None   # weighted sum of the fractions, lower is better
     criteria: DefectCriteria
 
     def table(self):
@@ -286,6 +286,12 @@ class DefectMap:
             out[name] = dict(voxels=cnt, evaluated_voxels=denom, fraction=cnt / denom, volume_mm3=cnt * vox, regions=len(reg),
                              largest_region_mm3=max((r["volume_mm3"] for r in reg), default=0.0))
         out["part_voxels"] = int(born.sum())
+        if "bead_width" in self.fields:
+            unresolved = int((born & ~_resolved(self.fields)).sum())
+            if unresolved:
+                out["lack_of_fusion"].update(unresolved_voxels=unresolved,
+                    required_voxel_mm=250 * float(self.fields["bead_width"]),
+                    status="not resolved" if unresolved == born.sum() else "partly resolved")
         out["voxel_mm"] = [float(v * 1e3) for v in self.fields["d"]]
         out["note"] = ("Screening map from the simulated thermal history. The thresholds are not calibrated against "
                        "sectioned or scanned builds; hydrogen porosity in aluminium is not a thermal-history effect "

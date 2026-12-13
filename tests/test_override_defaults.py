@@ -144,3 +144,13 @@ def test_audit_lists_everything(tmp_path):
     assert int(out) > 600
     text = (tmp_path / "k.md").read_text()
     assert "openwaam.process:Process.efficiency" in text and "(numba)" in text
+
+
+def test_installed_profile_api_and_named_force():
+    out = run("""
+        from openwaam import Process, overrides
+        overrides.apply_profiles("tools/profiles/best_dellarre.yaml", settings=["process.arc_power_W=955"])
+        p = Process(efficiency=.1)
+        print(p.efficiency, p.transfer_mode, p.power)
+    """)
+    assert out.strip() == "0.85 cmt 811.75"

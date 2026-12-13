@@ -28,6 +28,11 @@ def main(jobdir):
     job = json.load(open(os.path.join(jobdir, "job.json")))
     write_status(jobdir, state="running", stage="geometry", message="starting", started=time.time())
     try:
+        from .. import overrides
+        if not overrides.APPLIED and (os.getenv(overrides.ENV_SET) or os.getenv(overrides.ENV_PROFILE)):
+            rows = overrides.apply_from_env()
+            with open(os.path.join(jobdir, "overrides_applied.json"), "w") as f:
+                json.dump(dict(overrides=overrides.changes_json(rows)), f, indent=2, default=str)
         spec = JobSpec(**job["spec"])
         run_job(spec, jobdir, job["input"], progress=lambda stage, message: write_status(jobdir, stage=stage, message=message),
                 max_size_m=job.get("max_size_m", 0.5), max_weld_m=job.get("max_weld_m", 600.0), pool_options=job.get("pool_options"))

@@ -203,3 +203,19 @@ only mean voltage and current are provided. See `process.ARC_EFFICIENCY` for
 calorimetry and assumed ranges. Non-steel melting calculations require measured
 coefficients. The two-phase model uses effective constants. See
 `Material.provenance` for comparison sources and assumptions.
+
+#### Non-steel comparison notes
+
+Keep the same effective constants when comparing to older runs. The values
+below are a check on scale. Room-temperature density or conductivity alone
+cannot represent a build that melts and cools repeatedly.
+
+| Alloy | Evidence | Interpretation |
+| --- | --- | --- |
+| ER5356 | Chen, Yang & Feng (2021), [Fig. 3](https://doi.org/10.3390/ma14051061), measured solid heat capacity 890–1030 J/kg/K and diffusivity 42.69–49.08 mm²/s in CMT deposits | The model gives 1000 J/kg/K and 48 mm²/s with 2500 kg/m³ and 120 W/m/K. The density is a hot-metal estimate. Treat the inherited 847–908 K interval as approximate for this alloy and particularly for the AlMg3Cr proxy. |
+| IN718 | [Special Metals alloy 718, tables 2 and 5](https://www.specialmetals.com/documents/technical-bulletins/inconel/inconel-alloy-718.pdf) gives 2300–2437 °F (1533–1609 K), about 8190 kg/m³, 435 J/kg/K at 21 °C and about 11–21 W/m/K from room temperature to 649 °C | The melting interval agrees. The code uses 560 J/kg/K and the upper end of this conductivity range. |
+| Ti-6Al-4V | [TIMETAL 6-4](https://www.timet.com/assets/local/documents/datasheets/alphaandbetaalloys/6-4.pdf) gives 4420 kg/m³ at 22 °C, liquidus 1923–1933 K, 580–930 J/kg/K at 20–870 °C and 6.6–17.5 W/m/K at 20–650 °C | The 4200 kg/m³ density is about 5% below room temperature. The 1928 K liquidus and effective 670 J/kg/K and 15 W/m/K lie within these ranges. |
+
+Liquid conductivity and heat capacity, Ti solidus, the Al melting interval
+and surface emissivities (Al 0.2, Ti and IN718 0.4) remain provisional.
+No new temperature curves or non-steel wire melting constants are inferred.
