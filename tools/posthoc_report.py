@@ -122,6 +122,18 @@ def write():
                 frac = [t["defects"][k]["fraction"] for t in v]
                 add(alloy,k+" %","-","-",["NR" if x is None else round(100*x,3) for x in frac],"impeller",win)
             add(alloy,"energy residual","-","1e-6",[f'{t["energy_residual"]:.2e}' for t in v],"impeller",win)
+    grid = out / "verification"
+    if all((grid / f"bead{n}_{h}/exit").exists() for n in trials for h in ("0.3","0.225")):
+        with (out / "grid_check.csv").open("w") as f:
+            writer = csv.writer(f)
+            writer.writerow(["bead","metric","0.3 mm","0.225 mm","change percent","below 5 percent"])
+            for n in trials:
+                pair = [read(next((grid/f"bead{n}_{h}").glob("bead*.json"))) for h in ("0.3","0.225")]
+                for key in ("width_mm","height_mm"):
+                    a,b = (t[key] for t in pair)
+                    change = 100*abs(a-b)/b
+                    writer.writerow([n,key,a,b,change,change < 5])
+                    add(f"Bead {n}", key+" grid change %","-","<5",[f"{change:.2f}","-","-"],"grid check")
     for case,metric,old in [
         ("Ushio-Mao","dynamic current","1.2 to 3 times too weak"),
         ("Li block","distortion","ranking failed"),
@@ -143,6 +155,7 @@ def write():
         print("Prior values come from the paper and campaign exports. Prior impeller peaks use 2.5 mm versus 3 mm here. Prior PIONEER defect maps used nominal timing, thermal comparisons use recorded timing C and the revised clock. Bead comparisons use 0.4 mm cells.\n",file=f)
         for row in [header,["---"]*len(header),*records]:
             print("| "+" | ".join(map(str,row))+" |",file=f)
+        print("\nGrid checks repeat bead profile 1 at 0.300 and 0.225 mm. The percent change uses the finer result as denominator. See grid_check.csv. For the numerical checks and limitations, see [verification.md](verification.md).",file=f)
     print(len(records),"rows",sorted(done))
     return records
 
