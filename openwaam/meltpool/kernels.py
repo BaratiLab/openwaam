@@ -713,7 +713,7 @@ def correct(u, v, w, us, vs, ws, p, bx, by, bz, h, dt):
 @njit(cache=True)
 def interface_forces(alpha, phi, T, n1, n2, n3, gmag, kappa, khf, fx, fy, fz, rho_m, rho_g, h,
                      sigma0, dsdT, T_ref, xt, yt, p_arc, s_arc, two_d,
-                     lor_c, s_j, depth_L, ks, mat):
+                     lor_c, s_j, depth_L, ks, mat, tau_max=0., sigma_tau=.0025):
     """Surface tension (CSF, balanced with the pressure gradient), Marangoni
     shear, arc pressure and the analytical Lorentz force, as face forces per
     unit volume. Interfacial terms carry the usual 2*rho/(rho_m+rho_g)
@@ -766,6 +766,20 @@ def interface_forces(alpha, phi, T, n1, n2, n3, gmag, kappa, khf, fx, fy, fz, rh
                         y = (j - 0.5 - 0.5 * dj) * h
                         r2 = (x - xt) ** 2 if two_d else (x - xt) ** 2 + (y - yt) ** 2
                         f += p_arc * np.exp(-r2 / (2.0 * s_arc * s_arc)) * dadx * wr
+                        if tau_max > 0.:
+                            # Tangential projection of (x,y,0) at this face,
+                            # with a Gaussian envelope normalised at sigma_tau.
+                            tx, ty = x - xt, 0. if two_d else y - yt
+                            nx0 = n1[iL,jL,kL] + n1[i,j,k]
+                            ny0 = n2[iL,jL,kL] + n2[i,j,k]
+                            nz0 = n3[iL,jL,kL] + n3[i,j,k]
+                            n_sq = nx0**2 + ny0**2 + nz0**2
+                            if n_sq > 1.e-12:
+                                proj = (tx * nx0 + ty * ny0) / n_sq
+                                tang = (tx - nx0 * proj if d == 0 else
+                                        ty - ny0 * proj if d == 1 else -nz0 * proj)
+                                tau = tau_max * np.exp(.5 * (1 - r2 / sigma_tau**2))
+                                f += tau * tang / sigma_tau * .5 * (gL + gR) * wr
                         # Marangoni: dsigma/dT * (grad T - n (n.grad T)) * |grad alpha|
                         if dsdT != 0.0:
                             gm = 0.5 * (gL + gR)

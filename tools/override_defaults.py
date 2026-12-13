@@ -576,6 +576,24 @@ def _K(addr=None, hook=None, default=None, unit="", doc="", group=""):
 
 
 KNOBS: dict = {
+    "process.transfer_mode": _K("openwaam.process:Process.transfer_mode", group="process", doc="Transfer mode (Process, SI)."),
+    "process.arc_power_W": _K("openwaam.process:Process.arc_power_W", group="process", doc="Arc power w (Process, SI)."),
+    "thermal.evaporation": _K("openwaam.partscale.thermal:ThermalConfig.evaporation", group="thermal", doc="Evaporation (ThermalConfig, SI)."),
+    "thermal.evap_onset": _K("openwaam.partscale.thermal:ThermalConfig.evap_onset", group="thermal", doc="Evap onset (ThermalConfig, SI)."),
+    "thermal.evap_recoil_beta": _K("openwaam.partscale.thermal:ThermalConfig.evap_recoil_beta", group="thermal", doc="Evap recoil beta (ThermalConfig, SI)."),
+    "thermal.occupancy": _K("openwaam.partscale.thermal:ThermalConfig.occupancy", group="thermal", doc="Occupancy (ThermalConfig, SI)."),
+    "thermal.auto_z_refine": _K("openwaam.partscale.thermal:ThermalConfig.auto_z_refine", group="thermal", doc="Auto z refine (ThermalConfig, SI)."),
+    "thermal.deposit_superheat": _K("openwaam.partscale.thermal:ThermalConfig.deposit_superheat", group="thermal", doc="Deposit superheat (ThermalConfig, SI)."),
+    "thermal.model_min_source_cells": _K("openwaam.partscale.thermal:ThermalConfig.min_source_cells", group="thermal", doc="Min source cells (ThermalConfig, SI)."),
+    "defects.occupancy_min": _K("openwaam.defects:DefectCriteria.occupancy_min", group="defects", doc="Occupancy min (DefectCriteria, SI)."),
+    "defects.cap_duration": _K("openwaam.defects:DefectMapCriteria.cap_duration", group="defects", doc="Cap duration (DefectMapCriteria, SI)."),
+    "defects.evaporation_fraction": _K("openwaam.defects:DefectMapCriteria.evaporation_fraction", group="defects", doc="Evaporation fraction (DefectMapCriteria, SI)."),
+    "meltpool.arc_shear": _K("openwaam.meltpool.solver:MeltPoolConfig.arc_shear", group="meltpool", doc="Arc shear (MeltPoolConfig, SI)."),
+    "meltpool.tau_max": _K("openwaam.meltpool.solver:MeltPoolConfig.tau_max", group="meltpool", doc="Tau max (MeltPoolConfig, SI)."),
+    "meltpool.sigma_tau": _K("openwaam.meltpool.solver:MeltPoolConfig.sigma_tau", group="meltpool", doc="Sigma tau (MeltPoolConfig, SI)."),
+    "meltpool.droplet_speed": _K("openwaam.meltpool.solver:MeltPoolConfig.droplet_speed", group="meltpool", doc="Droplet speed (MeltPoolConfig, SI)."),
+    "meltpool.droplet_impact": _K("openwaam.meltpool.solver:MeltPoolConfig.droplet_impact", group="meltpool", doc="Droplet impact (MeltPoolConfig, SI)."),
+    "meltpool.contact_angle": _K("openwaam.meltpool.solver:MeltPoolConfig.contact_angle", group="meltpool", doc="Contact angle (MeltPoolConfig, SI)."),
     # ---------------------------------------------------------------------------- bead and plan (literals: hooks)
     "bead.aspect_ratio": _K("openwaam.robot.bead:BeadModel.from_process(aspect_ratio)", unit="-", group="bead and plan",
         doc="Bead width/height assumed by the planner (area from mass conservation). 3.5 suits flat GMAW beads; CMT and low-voltage beads are taller (Karade 2025: 2.4/1.9 = 1.26). Case files set it with bead.aspect_ratio."),
@@ -754,6 +772,11 @@ def get(key):
 def set_one(key, value):
     """Set one knob or address. Returns (key, address, old, new)."""
     value = parse_value(value)
+    if key.endswith("!") and key[:-1] in KNOBS:
+        addr = KNOBS[key[:-1]]["addr"]
+        if not addr:
+            raise ValueError("Only a parameter override can be forced")
+        return set_one(addr.rstrip("!") + "!", value)
     if key in KNOBS:
         d = KNOBS[key]
         if d["hook"]:

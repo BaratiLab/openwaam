@@ -60,6 +60,10 @@ class MeltPoolConfig:
     sigma_q: float = 2.5e-3      # Gaussian radius of the heat flux
     sigma_p: float = 2.5e-3      # Gaussian radius of the arc pressure
     sigma_j: float = 2.0e-3      # Gaussian radius of the current density
+    arc_shear: bool = False
+    tau_max: float | None = None           # Pa
+    sigma_tau: float | None = None         # m, radius of maximum tangential stress
+    droplet_impact: bool = True            # 0.15 already adds pressure in surface mode
     arc_pressure: bool = True
     lorentz: bool = True
     marangoni: bool = True
@@ -80,6 +84,8 @@ class MeltPoolConfig:
     transfer_radius: float | None = None    # default 0.75 x wire diameter
     droplet_diameter: float | None = None   # default 1.2 x wire diameter
     droplet_speed: float = 1.0
+    # Existing 2400 K steel estimate. Temperature depends on shielding gas
+    # (Yamazaki et al., two-colour pyrometry of metal droplets in GMA welding).
     droplet_superheat: float = 600.0        # K above liquidus
     arc_length: float = 3e-3
     # numerics
@@ -296,7 +302,16 @@ class MeltPoolSim:
             self._q0 = self.P_surface / (2 * np.pi * cfg.sigma_q ** 2)
         self._p_arc = MU0 * self.current ** 2 / (4 * np.pi ** 2 * cfg.sigma_j ** 2)
         self._lor = MU0 * self.current ** 2 / (4 * np.pi ** 2)
-        if cfg.transfer == "surface":
+        # Experimental surrogate. Parvez (2026), Comparative Analysis of the
+        # Weld Pools, DC single-electrode GTAW: 2.7 Pa at 130 A. The magnetic
+        # pressure and sqrt(I) radius scalings here are engineering assumptions.
+        # No validated GMAW range. Override both for measured torch profiles.
+        scale = abs(self.current) / 130.
+        self._sigma_tau = cfg.sigma_tau if cfg.sigma_tau is not None else cfg.sigma_p * np.sqrt(max(scale, 1.e-12))
+        self._tau = cfg.tau_max if cfg.tau_max is not None else 2.7 * scale
+        if self._sigma_tau <= 0 or self._tau < 0:
+            raise ValueError("sigma_tau must be positive and tau_max nonnegative")
+        if cfg.transfer == "surface" and cfg.droplet_impact:
             # droplet impact momentum, applied as an extra pressure on the pool
             self._p_arc += (material.rho * process.volume_rate * cfg.droplet_speed
                             / (2 * np.pi * cfg.sigma_p ** 2))
@@ -411,7 +426,8 @@ class MeltPoolSim:
             mat.T_liquidus, xt, yt,
             self._p_arc if (on and cfg.arc_pressure) else 0.0, cfg.sigma_p, two_d,
             self._lor if (on and cfg.lorentz) else 0.0, cfg.sigma_j,
-            cfg.substrate_thickness, self._ks, m)
+            cfg.substrate_thickness, self._ks, m,
+            self._tau if on and cfg.arc_shear else 0., self._sigma_tau)
         K.predictor(self.u, self.v, self.w, self._us, self._vs, self._ws, self.alpha, self.T,
                     self._fx, self._fy, self._fz, self._bx, self._by, self._bz,
                     m, cfg.rho_gas, mat.viscosity, cfg.mu_gas, h, dt, cfg.darcy_constant,

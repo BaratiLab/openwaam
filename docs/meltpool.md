@@ -50,3 +50,12 @@ One bead of 1.5 s at 0.3 mm on a half domain takes about ten minutes on two core
 Penetration is under-predicted because there is no plasma jet. Detached sub-grid metal is
 fed back under the wire, which conserves volume but moves metal; `volume_recycled` in the
 report says how much. See [the validation page](validation.md).
+
+### Optional arc shear
+
+`arc_shear=True` projects radial traction onto the metal interface. It
+peaks at `sigma_tau` with magnitude `tau_max` and does not require a gas jet.
+The automatic scaling extrapolates from a single GTAW point. It is exploratory
+for GMAW. Surface transfer already deposits liquidus plus 600 K metal and
+subtracts its enthalpy from arc heat. `droplet_impact` controls the additional
+pressure from the mass flow and `droplet_speed` when arc pressure is enabled.
