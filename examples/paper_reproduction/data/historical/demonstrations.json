@@ -1,0 +1,503 @@
+{
+  "four": {
+    "nozzle": {
+      "score": 1.316138540899042,
+      "fraction": {
+        "lack_of_fusion": 0.0,
+        "vaporisation": 0.3300347404989999,
+        "melt_residence": 0.04695231076955469,
+        "slow_cooling": 0.914569954732077,
+        "time_critical": 0.02458153489841036
+      },
+      "build_h": 6.8913189207803365,
+      "kwh": 4.688660124323768,
+      "wait_h": 4.366069930661577
+    },
+    "nozzle_p70": {
+      "score": 0.3027160753763554,
+      "fraction": {
+        "lack_of_fusion": 0.0,
+        "vaporisation": 0.00831666491209601,
+        "melt_residence": 0.00036845983787767134,
+        "slow_cooling": 0.2895041583324561,
+        "time_critical": 0.004526792293925676
+      },
+      "build_h": 6.051123140601903,
+      "kwh": 3.281968358596727,
+      "wait_h": 3.5258741504831432
+    },
+    "hook": {
+      "score": 0.6254761904761905,
+      "fraction": {
+        "lack_of_fusion": 0.39496031746031746,
+        "vaporisation": 0.230515873015873,
+        "melt_residence": 0.0,
+        "slow_cooling": 0.0,
+        "time_critical": 0.0
+      },
+      "build_h": 3.79429703010147,
+      "kwh": 6.402795710348692,
+      "wait_h": 0.2941040938635365
+    },
+    "hook_p130": {
+      "score": 0.5911111111111111,
+      "fraction": {
+        "lack_of_fusion": 0.14103174603174604,
+        "vaporisation": 0.44996031746031745,
+        "melt_residence": 0.0,
+        "slow_cooling": 0.00011904761904761905,
+        "time_critical": 0.0
+      },
+      "build_h": 4.131776461612757,
+      "kwh": 8.323652841990338,
+      "wait_h": 0.6315835253748235
+    },
+    "rib": {
+      "score": 0.4038770053475936,
+      "fraction": {
+        "lack_of_fusion": 0.09901960784313725,
+        "vaporisation": 0.30267379679144385,
+        "melt_residence": 0.00017825311942959,
+        "slow_cooling": 0.002005347593582888,
+        "time_critical": 0.0
+      },
+      "build_h": 2.997657180919557,
+      "kwh": 5.110592618532523,
+      "wait_h": 0.01810784778686655
+    }
+  },
+  "bracket": {
+    "base": {
+      "score": 0.8750330600370272,
+      "fraction": {
+        "lack_of_fusion": 0.004760645331922771,
+        "vaporisation": 0.5722031208674954,
+        "melt_residence": 0.12911046460372036,
+        "slow_cooling": 0.0845014546416292,
+        "time_critical": 0.08445737459225955
+      },
+      "build_h": 6.142532592541862,
+      "kwh": 6.43823165424495
+    },
+    "tuned": {
+      "score": 0.46411883981310065,
+      "fraction": {
+        "lack_of_fusion": 0.02631578947368421,
+        "vaporisation": 0.31667107467160366,
+        "melt_residence": 0.04972229568897117,
+        "slow_cooling": 0.034911399100766995,
+        "time_critical": 0.036498280878074586
+      },
+      "build_h": 5.876394478988273,
+      "kwh": 5.105250240594615
+    }
+  },
+  "sweep": {
+    "ER70S-6|0.7|0.7": {
+      "score": 0.37892156862745097,
+      "fr": {
+        "lack_of_fusion": 0.3720588235294118,
+        "vaporisation": 0.006862745098039216,
+        "melt_residence": 0.0,
+        "slow_cooling": 0.0,
+        "time_critical": 0.0
+      },
+      "pk": 1.0008202905642185,
+      "base_lof": 0.7770894688737686,
+      "wall_vap": 0.004288096561581831,
+      "cooling_K_s": 1163
+    },
+    "ER70S-6|1|1": {
+      "score": 0.42058823529411765,
+      "fr": {
+        "lack_of_fusion": 0.2485294117647059,
+        "vaporisation": 0.17094474153297684,
+        "melt_residence": 0.0,
+        "slow_cooling": 0.0011140819964349377,
+        "time_critical": 0.0
+      },
+      "pk": 1.219520315327436,
+      "base_lof": 0.5264547577942521,
+      "wall_vap": 0.15826252680060351,
+      "cooling_K_s": 581
+    },
+    "ER70S-6|1.3|1.3": {
+      "score": 0.49590017825311944,
+      "fr": {
+        "lack_of_fusion": 0.14581105169340464,
+        "vaporisation": 0.3451426024955437,
+        "melt_residence": 0.00017825311942959,
+        "slow_cooling": 0.004768270944741533,
+        "time_critical": 0.0
+      },
+      "pk": 1.4866555919620112,
+      "base_lof": 0.3238549812125521,
+      "wall_vap": 0.24942428333200983,
+      "cooling_K_s": 388
+    },
+    "ER70S-6|1.3|0.7": {
+      "score": 0.4221033868092691,
+      "fr": {
+        "lack_of_fusion": 0.17633689839572192,
+        "vaporisation": 0.24509803921568626,
+        "melt_residence": 0.00017825311942959,
+        "slow_cooling": 0.0004901960784313725,
+        "time_critical": 0.0
+      },
+      "pk": 1.2108600320272864,
+      "base_lof": 0.3544226668020717,
+      "wall_vap": 0.07099182085285476,
+      "cooling_K_s": 776
+    },
+    "316L|0.7|0.7": {
+      "score": 0.3444295900178253,
+      "fr": {
+        "lack_of_fusion": 0.335650623885918,
+        "vaporisation": 0.00837789661319073,
+        "melt_residence": 0.0,
+        "slow_cooling": 0.00040106951871657755,
+        "time_critical": 0.0
+      },
+      "pk": 1.0344117620858966,
+      "base_lof": 0.7010256931044988,
+      "wall_vap": 0.006749781624712142,
+      "cooling_K_s": 677
+    },
+    "316L|1|1": {
+      "score": 0.4594474153297683,
+      "fr": {
+        "lack_of_fusion": 0.19710338680926917,
+        "vaporisation": 0.24893048128342246,
+        "melt_residence": 0.00013368983957219252,
+        "slow_cooling": 0.013279857397504456,
+        "time_critical": 0.0
+      },
+      "pk": 1.3518728513375444,
+      "base_lof": 0.43109576520767745,
+      "wall_vap": 0.1712856348765187,
+      "cooling_K_s": 406
+    },
+    "316L|1.3|1.3": {
+      "score": 0.5862299465240641,
+      "fr": {
+        "lack_of_fusion": 0.09959893048128342,
+        "vaporisation": 0.4073529411764706,
+        "melt_residence": 0.021212121212121213,
+        "slow_cooling": 0.05806595365418895,
+        "time_critical": 0.0
+      },
+      "pk": 1.603691426815727,
+      "base_lof": 0.22331674621712197,
+      "wall_vap": 0.33979194790756767,
+      "cooling_K_s": 254
+    },
+    "316L|1.3|0.7": {
+      "score": 0.39509803921568626,
+      "fr": {
+        "lack_of_fusion": 0.13061497326203209,
+        "vaporisation": 0.2623885918003565,
+        "melt_residence": 0.0012923351158645275,
+        "slow_cooling": 0.0008021390374331551,
+        "time_critical": 0.0
+      },
+      "pk": 1.349612283191694,
+      "base_lof": 0.2558139534883721,
+      "wall_vap": 0.08163265306122448,
+      "cooling_K_s": 508
+    },
+    "IN718|0.7|0.7": {
+      "score": 0.2766042780748663,
+      "fr": {
+        "lack_of_fusion": 0.26862745098039215,
+        "vaporisation": 0.004812834224598931,
+        "melt_residence": 0.0,
+        "slow_cooling": 0.0031639928698752227,
+        "time_critical": 0.0
+      },
+      "pk": 1.0915112811578198,
+      "base_lof": 0.5600690565654514,
+      "wall_vap": 0.0006352735646787898,
+      "cooling_K_s": 390
+    },
+    "IN718|1|1": {
+      "score": 0.3123885918003565,
+      "fr": {
+        "lack_of_fusion": 0.15360962566844918,
+        "vaporisation": 0.11105169340463458,
+        "melt_residence": 0.0007575757575757576,
+        "slow_cooling": 0.04536541889483066,
+        "time_critical": 0.0016042780748663102
+      },
+      "pk": 1.436505695174156,
+      "base_lof": 0.341626891439017,
+      "wall_vap": 0.13769554514412768,
+      "cooling_K_s": 217
+    },
+    "IN718|1.3|1.3": {
+      "score": 0.643270944741533,
+      "fr": {
+        "lack_of_fusion": 0.07281639928698752,
+        "vaporisation": 0.3137254901960784,
+        "melt_residence": 0.04028520499108734,
+        "slow_cooling": 0.2163547237076649,
+        "time_critical": 8.9126559714795e-05
+      },
+      "pk": 1.6819380530100403,
+      "base_lof": 0.16431400426525847,
+      "wall_vap": 0.21504010164377035,
+      "cooling_K_s": 150
+    },
+    "IN718|1.3|0.7": {
+      "score": 0.3429590017825312,
+      "fr": {
+        "lack_of_fusion": 0.10133689839572192,
+        "vaporisation": 0.2283422459893048,
+        "melt_residence": 0.008155080213903744,
+        "slow_cooling": 0.005124777183600713,
+        "time_critical": 0.0
+      },
+      "pk": 1.457569939921452,
+      "base_lof": 0.19376459835482887,
+      "wall_vap": 0.0628920829032002,
+      "cooling_K_s": 278
+    },
+    "Ti-6Al-4V|0.7|0.7": {
+      "score": 0.2606060606060606,
+      "fr": {
+        "lack_of_fusion": 0.22740641711229947,
+        "vaporisation": 0.03208556149732621,
+        "melt_residence": 0.0,
+        "slow_cooling": 0.0011140819964349377,
+        "time_critical": 0.0
+      },
+      "pk": 1.2885781557052083,
+      "base_lof": 0.49020006093226365,
+      "wall_vap": 0.0339077265147304,
+      "cooling_K_s": 549
+    },
+    "Ti-6Al-4V|1|1": {
+      "score": 0.4050356506238859,
+      "fr": {
+        "lack_of_fusion": 0.09964349376114082,
+        "vaporisation": 0.30320855614973263,
+        "melt_residence": 0.0002228163992869875,
+        "slow_cooling": 0.00196078431372549,
+        "time_critical": 0.0
+      },
+      "pk": 1.5538806966878556,
+      "base_lof": 0.2239260688534579,
+      "wall_vap": 0.2064639085206067,
+      "cooling_K_s": 330
+    },
+    "Ti-6Al-4V|1.3|1.3": {
+      "score": 0.6776292335115864,
+      "fr": {
+        "lack_of_fusion": 0.05271836007130125,
+        "vaporisation": 0.5822638146167558,
+        "melt_residence": 0.03529411764705882,
+        "slow_cooling": 0.007352941176470588,
+        "time_critical": 0.0
+      },
+      "pk": 1.772251788303892,
+      "base_lof": 0.11902102163095359,
+      "wall_vap": 0.5259271023584531,
+      "cooling_K_s": 274
+    },
+    "Ti-6Al-4V|1.3|0.7": {
+      "score": 0.42713903743315507,
+      "fr": {
+        "lack_of_fusion": 0.07054367201426025,
+        "vaporisation": 0.35396613190730836,
+        "melt_residence": 0.0015597147950089127,
+        "slow_cooling": 0.0010695187165775401,
+        "time_critical": 0.0
+      },
+      "pk": 1.5728854219364052,
+      "base_lof": 0.13892556108459428,
+      "wall_vap": 0.12371952672119431,
+      "cooling_K_s": 412
+    },
+    "Al-5356|0.5|0.5": {
+      "score": 0.296524064171123,
+      "fr": {
+        "lack_of_fusion": 0.24434046345811053,
+        "vaporisation": 0.00409982174688057,
+        "melt_residence": 0.0,
+        "slow_cooling": 0.048083778966131904,
+        "time_critical": 0.0
+      },
+      "pk": 1.245567443813228,
+      "base_lof": 0.5232050370671271,
+      "wall_vap": 0.0006352735646787898,
+      "cooling_K_s": 279
+    },
+    "Al-5356|0.7|0.7": {
+      "score": 0.40989304812834226,
+      "fr": {
+        "lack_of_fusion": 0.0947860962566845,
+        "vaporisation": 0.04875222816399287,
+        "melt_residence": 0.023618538324420676,
+        "slow_cooling": 0.23186274509803922,
+        "time_critical": 0.010873440285204991
+      },
+      "pk": 1.6463066661010992,
+      "base_lof": 0.21072407839951254,
+      "wall_vap": 0.061303898991503215,
+      "cooling_K_s": 198
+    },
+    "Al-5356|1|1": {
+      "score": 0.8069964349376114,
+      "fr": {
+        "lack_of_fusion": 0.01898395721925134,
+        "vaporisation": 0.15610516934046345,
+        "melt_residence": 0.12040998217468805,
+        "slow_cooling": 0.39456327985739753,
+        "time_critical": 0.11693404634581105
+      },
+      "pk": 2.277910522117641,
+      "base_lof": 0.042551030770793134,
+      "wall_vap": 0.21273723497180974,
+      "cooling_K_s": 106
+    },
+    "Al-5356|1|0.5": {
+      "score": 0.1605614973262032,
+      "fr": {
+        "lack_of_fusion": 0.03689839572192513,
+        "vaporisation": 0.06483957219251336,
+        "melt_residence": 0.0007575757575757576,
+        "slow_cooling": 0.05806595365418895,
+        "time_critical": 0.0
+      },
+      "pk": 1.6074210268975222,
+      "base_lof": 0.05869808063369554,
+      "wall_vap": 0.05010720241403955,
+      "cooling_K_s": 161
+    }
+  },
+  "generic": [
+    {
+      "case": "nozzle, side view, auto",
+      "source": "side view revolved about its centre line; any bore is invisible from the side",
+      "iou": 0.769996740064606,
+      "volume_ratio": 1.282716709983183,
+      "layers": 51,
+      "bead_m": 40.97730260022738,
+      "covered": 0.9975068816528029,
+      "unsupported": 0.0
+    },
+    {
+      "case": "nozzle, side view, bore given",
+      "source": "side view revolved about its centre line",
+      "iou": 0.9902054194138497,
+      "volume_ratio": 0.9959104112521021,
+      "layers": 51,
+      "bead_m": 30.926369945044506,
+      "covered": 0.990281304400856,
+      "unsupported": 0.0
+    },
+    {
+      "case": "plate, top view, auto",
+      "source": "outline extruded to the given height: only correct if the photo looks straight down on a flat part",
+      "iou": 0.9483577364463791,
+      "volume_ratio": 0.9757223113964687,
+      "layers": 12,
+      "bead_m": 23.472714332906676,
+      "covered": 0.9958311854225967,
+      "unsupported": 0.0
+    },
+    {
+      "case": "gusset, 3 views",
+      "source": "visual hull of 3 views",
+      "iou": 0.5145491212906943,
+      "volume_ratio": 1.8174771241830066,
+      "layers": 46,
+      "bead_m": 43.3239927250668,
+      "covered": 0.9956237843136254,
+      "unsupported": 0.0003524241748599294
+    },
+    {
+      "case": "gusset, front + side",
+      "source": "visual hull of 2 views",
+      "iou": 0.5247380736555853,
+      "volume_ratio": 1.8364313725490196,
+      "layers": 46,
+      "bead_m": 43.597226178051045,
+      "covered": 0.9948401143673474,
+      "unsupported": 0.0007829905969947397
+    },
+    {
+      "case": "tee, 3 views",
+      "source": "visual hull of 3 views",
+      "iou": 0.6566486721011923,
+      "volume_ratio": 1.4014973753598297,
+      "layers": 69,
+      "bead_m": 36.10070275205305,
+      "covered": 0.9862680629526047,
+      "unsupported": 0.35636429539236925
+    },
+    {
+      "case": "tee, one oblique photo, auto",
+      "source": "outline extruded to the given height: only correct if the photo looks straight down on a flat part",
+      "iou": 0.14636877785684857,
+      "volume_ratio": 2.701940056605143,
+      "layers": 36,
+      "bead_m": 68.7817416303005,
+      "covered": 0.9988842366798565,
+      "unsupported": 0.0
+    },
+    {
+      "case": "impeller photo, auto",
+      "source": "side view revolved about its centre line; any bore is invisible from the side",
+      "layers": 101,
+      "bead_m": 282.81351519035985,
+      "covered": 0.9986685608929424,
+      "unsupported": 0.45415387134195534
+    },
+    {
+      "case": "bracket photo, extruded",
+      "source": "outline extruded to the given height: only correct if the photo looks straight down on a flat part",
+      "layers": 8,
+      "bead_m": 59.82685114033774,
+      "covered": 0.9811543898046189,
+      "unsupported": 0.0
+    }
+  ],
+  "four_recon": {
+    "nozzle": {
+      "route": "side-view image, revolved; wall thickness given",
+      "iou": 0.9249551463158112,
+      "volume_ratio": 1.0064701962554545,
+      "unsupported": 0.03444961770108069,
+      "layers": 102,
+      "bead_m": 53.58560212484473,
+      "wire_over_solid": 0.9395996257834685
+    },
+    "hook": {
+      "route": "top-view image, extruded; thickness given",
+      "iou": 0.9821021431828545,
+      "volume_ratio": 1.0054209919261823,
+      "unsupported": 0.0,
+      "layers": 21,
+      "bead_m": 73.1553778651697,
+      "wire_over_solid": 1.0207517184369022
+    },
+    "rib": {
+      "route": "mesh file (unit scale, y up), filled by ray vote",
+      "iou": 0.943856016962714,
+      "volume_ratio": 1.0094551282051283,
+      "unsupported": 0.010303734847825308,
+      "layers": 19,
+      "bead_m": 58.36612430494329,
+      "wire_over_solid": 0.9815947468744901
+    },
+    "elbow": {
+      "route": "mesh file (unit scale, y up), filled by ray vote",
+      "iou": 0.8237939249553305,
+      "volume_ratio": 0.9434098974502722,
+      "unsupported": 0.2274819345326524,
+      "layers": 95,
+      "bead_m": 58.0620040638778,
+      "wire_over_solid": 1.0689391142014617
+    }
+  }
+}

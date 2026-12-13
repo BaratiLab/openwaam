@@ -26,6 +26,9 @@ No external solver needed. MIT licence. Website: https://baratilab.github.io/ope
 > specification but untested against a measurement. Read
 > [docs/validation.md](docs/validation.md) before trusting a number.
 
+[Reproduce the paper analyses](examples/paper_reproduction/) from the saved results,
+including the temperature and geometry figures, campaign tables and solver checks.
+
 ![Melt pool of a single steel bead](docs/images/meltpool_final.png)
 
 *One bead of ER70S-6 at 164 A, 17.8 V, 4.0 m/min wire, 480 mm/min travel after

@@ -1,0 +1,96 @@
+Case,Metric,Prior,Reference,1,2,3,Profile,Selected
+CTWD 2.5 m/min,mean current MAE (A),20.81,45 windows,20.44,19.68,19.03,ctwd,3
+Dellarre,gross W,"1000,1400,1800",unreported,1000.0000,910.0000,840.0000,dellarre,3
+Dellarre,2 s landing C,"504,642,801",solidus 573.85,522.9802,494.0765,477.3032,dellarre,3
+Dellarre,30 s landing C,"386,478,577",solidus 573.85,399.8425,385.6983,381.1005,dellarre,3
+Dellarre,width ratio,"1.636, out, out",1.1858,1.8495,1.5358,1.4130,dellarre,3
+Dellarre,height ratio,"0.611, out, out",0.8037,0.5407,0.6511,0.7077,dellarre,3
+PIONEER,mean V MAE K,3 walls only,TC3,12.64,12.74,12.33,pioneer_thermal,3
+M1_0,V record MAE K,-,TC3,22.56,26.68,30.21,pioneer_thermal,3
+M1_0,S record MAE K,-,TC3,15.33,17.46,21.37,pioneer_thermal,3
+M1_0,height mm,1.32,1.2437,1.269,1.280,1.280,pioneer_thermal,3
+M1_0,lack_of_fusion %,3.34,none,NR,NR,NR,pioneer_defects,
+M1_0,porosity %,0.00,"rejected 2, 3",0.000,0.000,0.000,pioneer_defects,
+M1_30,V record MAE K,82.45,TC3,8.41,8.53,8.79,pioneer_thermal,3
+M1_30,S record MAE K,-,TC3,10.74,8.16,9.98,pioneer_thermal,3
+M1_30,height mm,1.32,1.4875,1.476,1.479,1.479,pioneer_thermal,3
+M1_30,lack_of_fusion %,6.13,none,NR,NR,NR,pioneer_defects,
+M1_30,porosity %,0.00,accepted none,0.000,0.000,0.000,pioneer_defects,
+M1_60,V record MAE K,69.19,TC3,7.85,7.19,7.65,pioneer_thermal,3
+M1_60,S record MAE K,-,TC3,8.45,6.92,9.09,pioneer_thermal,3
+M1_60,height mm,1.32,1.5312,1.531,1.531,1.531,pioneer_thermal,3
+M1_60,lack_of_fusion %,7.87,none,NR,NR,NR,pioneer_defects,
+M1_60,porosity %,0.00,accepted 2,0.000,0.000,0.000,pioneer_defects,
+M1_90,V record MAE K,-,TC3,11.83,10.79,8.34,pioneer_thermal,3
+M1_90,S record MAE K,-,TC3,8.57,7.37,7.41,pioneer_thermal,3
+M1_90,height mm,1.32,1.5375,1.562,1.561,1.561,pioneer_thermal,3
+M1_90,lack_of_fusion %,10.22,none,NR,NR,NR,pioneer_defects,
+M1_90,porosity %,0.00,accepted 2,0.000,0.000,0.000,pioneer_defects,
+M1_120,V record MAE K,-,TC3,13.38,12.31,9.98,pioneer_thermal,3
+M1_120,S record MAE K,-,TC3,10.08,9.10,8.08,pioneer_thermal,3
+M1_120,height mm,1.32,1.5562,1.583,1.581,1.581,pioneer_thermal,3
+M1_120,lack_of_fusion %,12.97,none,NR,NR,NR,pioneer_defects,
+M1_120,porosity %,0.00,accepted 2,0.000,0.000,0.000,pioneer_defects,
+M1_240,V record MAE K,42.2,TC3,11.78,10.96,8.98,pioneer_thermal,3
+M1_240,S record MAE K,-,TC3,8.96,8.29,6.67,pioneer_thermal,3
+M1_240,height mm,1.32,1.5844,1.614,1.611,1.612,pioneer_thermal,3
+M1_240,lack_of_fusion %,16.50,none,NR,NR,NR,pioneer_defects,
+M1_240,porosity %,0.00,"rejected 2, 3",0.000,0.000,0.000,pioneer_defects,
+Bead 1,width mm,5.76,5.0,5.833,6.000,5.216,elsokaty,1
+Bead 1,height mm,1.41,1.6,1.457,1.127,1.172,elsokaty,1
+Bead 1,penetration mm,0.29,unreported,0.282,0.382,0.418,elsokaty,1
+Bead 2,width mm,7.47,7.0,7.533,7.267,6.933,elsokaty,1
+Bead 2,height mm,2.04,2.2,1.971,1.598,1.657,elsokaty,1
+Bead 2,penetration mm,0.35,unreported,0.361,0.400,0.400,elsokaty,1
+Bead 3,width mm,8.93,9.0,9.067,8.800,8.400,elsokaty,1
+Bead 3,height mm,2.33,3.0,2.278,1.936,1.891,elsokaty,1
+Bead 3,penetration mm,0.79,unreported,0.800,0.743,0.771,elsokaty,1
+IN718,peak C,3510,boil 2917,2277.55,2367.1,2198.63,impeller,1
+IN718,energy_evaporated_J,-,-,31378.5,94158.1,35526.5,impeller,1
+IN718,energy_capped_J,-,-,0.0,0.0,0.0,impeller,1
+IN718,loss %,-,warn > 2,0.1295,0.3887,0.1467,impeller,1
+IN718,lack_of_fusion %,-,-,0.135,0.004,0.0,impeller,1
+IN718,porosity %,-,-,0.0,0.0,0.0,impeller,1
+IN718,energy residual,-,1e-6,-3.64e-12,-3.63e-12,-3.63e-12,impeller,1
+Ti-6Al-4V,peak C,4530,boil 3287,2728.93,2885.27,2561.32,impeller,3
+Ti-6Al-4V,energy_evaporated_J,-,-,295507.2,547567.8,209943.2,impeller,3
+Ti-6Al-4V,energy_capped_J,-,-,0.0,0.0,0.0,impeller,3
+Ti-6Al-4V,loss %,-,warn > 2,1.2199,2.2604,0.8667,impeller,3
+Ti-6Al-4V,lack_of_fusion %,-,-,0.004,0.004,0.0,impeller,3
+Ti-6Al-4V,porosity %,-,-,0.0,0.0,0.0,impeller,3
+Ti-6Al-4V,energy residual,-,1e-6,-2.68e-12,-2.64e-12,-2.65e-12,impeller,3
+316L,peak C,3520,boil 2817,2220.48,2343.33,2249.67,impeller,1
+316L,energy_evaporated_J,-,-,121641.2,308562.1,202583.5,impeller,1
+316L,energy_capped_J,-,-,0.0,0.0,0.0,impeller,1
+316L,loss %,-,warn > 2,0.5022,1.2739,0.8363,impeller,1
+316L,lack_of_fusion %,-,-,0.965,0.15,0.008,impeller,1
+316L,porosity %,-,-,0.0,0.0,0.0,impeller,1
+316L,energy residual,-,1e-6,-1.02e-12,-1.00e-12,-1.02e-12,impeller,1
+ER70S-6,peak C,-,boil 2827,2206.46,2290.69,2260.92,impeller,1
+ER70S-6,energy_evaporated_J,-,-,78113.8,224076.2,235933.6,impeller,1
+ER70S-6,energy_capped_J,-,-,0.0,0.0,0.0,impeller,1
+ER70S-6,loss %,-,warn > 2,0.3225,0.9251,0.974,impeller,1
+ER70S-6,lack_of_fusion %,-,-,6.39,3.154,0.931,impeller,1
+ER70S-6,porosity %,-,-,0.0,0.0,0.0,impeller,1
+ER70S-6,energy residual,-,1e-6,-2.08e-12,-2.07e-12,-2.08e-12,impeller,1
+Al-5356,peak C,-,boil 2427,1963.96,2017.67,1885.35,impeller,3
+Al-5356,energy_evaporated_J,-,-,10483.8,18085.0,7943.7,impeller,3
+Al-5356,energy_capped_J,-,-,0.0,0.0,0.0,impeller,3
+Al-5356,loss %,-,warn > 2,0.0433,0.0747,0.0328,impeller,3
+Al-5356,lack_of_fusion %,-,-,0.0,0.0,0.0,impeller,3
+Al-5356,porosity %,-,-,0.0,0.0,0.0,impeller,3
+Al-5356,energy residual,-,1e-6,-1.11e-11,-1.12e-11,-1.12e-11,impeller,3
+Bead 1,width_mm grid change %,-,<5,1.23,-,-,grid check,
+Bead 1,height_mm grid change %,-,<5,3.78,-,-,grid check,
+Bead 2,width_mm grid change %,-,<5,2.28,-,-,grid check,
+Bead 2,height_mm grid change %,-,<5,0.02,-,-,grid check,
+Bead 3,width_mm grid change %,-,<5,6.36,-,-,grid check,
+Bead 3,height_mm grid change %,-,<5,1.91,-,-,grid check,
+Ushio-Mao,dynamic current,1.2 to 3 times too weak,unchanged,-,-,-,outside scope,
+Li block,distortion,ranking failed,unchanged,-,-,-,outside scope,
+PIONEER,bow,no dwell trend,unchanged,-,-,-,outside scope,
+Ding,clamp improvement,3 and 6% vs 25% target,unchanged,-,-,-,outside scope,
+PIONEER,timing improvement,no benefit,unchanged,-,-,-,outside scope,
+Impeller H,ordering,2 of 9,unchanged,-,-,-,outside scope,
+Arm,settling time,4 to 6 times too long,unchanged,-,-,-,outside scope,
+Arm-pool,coupling,below grid uncertainty,unchanged,-,-,-,outside scope,
