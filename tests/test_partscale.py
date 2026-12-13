@@ -17,7 +17,7 @@ def test_rosenthal_thick_plate():
     tp.weld([[0, 0, 0], [0.05, 0, 0]])
     tr = plan_tcp_trajectory(tp, ds=1e-3, accel=100)
     cfg = ThermalConfig(voxel=1e-3, voxel_z=1e-3, substrate_thickness=18e-3, substrate_margin=22e-3,
-                        deposit=False, h_conv=0, h_base=0, goldak_a=1.5e-3, goldak_b=1.5e-3,
+                        deposit=False, evaporation=False, h_conv=0, h_base=0, goldak_a=1.5e-3, goldak_b=1.5e-3,
                         goldak_cf=1.5e-3, goldak_cr=1.5e-3, goldak_ff=1.0, final_cooling=0)
     m = ThermalModel(mat, proc, tr, 6e-3, 2e-3, cfg)
     m.run(t_end=tr.t[-1] - 0.2, verbose=False)

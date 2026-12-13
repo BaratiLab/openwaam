@@ -88,7 +88,7 @@ class DefectReport:
 
 
 def assess(fields: dict, criteria: DefectCriteria | None = None, same_bead_gap: float = 5.0,
-           include_surface: bool = False) -> DefectReport:
+           include_surface: bool = False, map_criteria=None) -> DefectReport:
     """Turn ``ThermalModel.fields()`` into risk maps and a score."""
     c = criteria or DefectCriteria()
     born = fields["born"]
@@ -123,6 +123,11 @@ def assess(fields: dict, criteria: DefectCriteria | None = None, same_bead_gap: 
         "slow_cooling": np.where(np.isnan(fields["cooling_rate"]), 0.0, _ramp(fields["cooling_rate"], *c.slow_cooling)),
         "time_critical": _ramp(fields["time_above_critical"], *c.time_critical),
     }
+    if "time_at_cap" in fields:
+        mc = map_criteria or DefectMapCriteria()
+        sustained = _ramp(fields["time_at_cap"], *mc.cap_duration)
+        loss = _ramp(fields["evaporation_fraction"], *mc.evaporation_fraction)
+        risk["vaporisation"] = np.where(fields["cap_steps"] > 1, np.minimum(sustained, loss), 0.)
     n = max(int(born.sum()), 1)
     frac, mean = {}, {}
     for k in INDICATORS:
@@ -203,6 +208,8 @@ def history_maps(fields):
 @dataclass
 class DefectMapCriteria:
     """What counts as a possible defect on the map. Screening thresholds, not calibrated."""
+    cap_duration: tuple = (0.02, 0.2)          # seconds, uncalibrated
+    evaporation_fraction: tuple = (0.02, 0.2)  # local loss / positive heating
     lack_of_fusion_risk: float = 0.5        # lack-of-fusion risk at or above which a voxel is marked
     porosity_risk: float = 0.5              # porosity risk at or above which a voxel is marked
     gas_entrapment: tuple | None = None     # K/s just below the solidus: (no risk, full risk), e.g. (800, 2500): metal
@@ -332,7 +339,7 @@ def defect_map(fields: dict, criteria: DefectCriteria | None = None, map_criteri
     """
     from scipy import ndimage
     mc = map_criteria or DefectMapCriteria()
-    rep = assess(fields, criteria)
+    rep = assess(fields, criteria, map_criteria=mc)
     born = fields["born"]
     Ts = float(fields["T_solidus"])
     lof_bead = np.nan_to_num(rep.risk["lack_of_fusion"])

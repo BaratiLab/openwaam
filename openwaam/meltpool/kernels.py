@@ -14,6 +14,8 @@ mat = [rho, cp_s, cp_l, T_sol, T_liq, L, k_s, k_l]
 import numpy as np
 from numba import njit, prange
 
+from ..physics.evaporation import evaporation_flux
+
 LN2 = 0.6931471805599453
 
 
@@ -844,7 +846,6 @@ def energy_sources(E, alpha, T, gmag, ks, mat, rho_g, cp_g, k_g, h, dt,
     dE and kc are work arrays."""
     nx, ny, nz = alpha.shape
     SB = 5.670374e-8
-    Rg = 8.314462
     ih2 = 1.0 / (h * h)
     for i in prange(nx):
         for j in range(ny):
@@ -894,8 +895,7 @@ def energy_sources(E, alpha, T, gmag, ks, mat, rho_g, cp_g, k_g, h, dt,
                 if g * h > 1e-3 and a > 0.05:
                     ql = h_conv * (Tc - T_amb) + emis * SB * (Tc ** 4 - T_amb ** 4)
                     if evap_on and Tc > 0.6 * T_boil:
-                        psat = 101325.0 * np.exp(L_vap * M / Rg * (1.0 / T_boil - 1.0 / Tc))
-                        ql += L_vap * 0.82 * psat * np.sqrt(M / (2.0 * np.pi * Rg * Tc))
+                        ql += evaporation_flux(Tc, T_boil, L_vap, M, 0.18)
                     loss = ql * g
                     # never remove more than half the excess enthalpy in one step
                     cap = 0.5 * (E[i, j, k] - mix_energy(a, T_amb, mat, rho_g, cp_g)) / dt

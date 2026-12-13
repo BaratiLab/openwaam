@@ -18,6 +18,7 @@ from numba import njit, prange
 
 from ..materials import Material
 from ..process import Process
+from ..physics.evaporation import evaporation_flux
 
 SB = 5.670374e-8
 NEVER = 1e30
@@ -77,6 +78,15 @@ class ThermalConfig:
     interpass_max_wait: float = 3600.0    # give up waiting after this long, s
     probes: dict = field(default_factory=dict)  # name -> (x, y, z) in part coordinates
 
+    evaporation: bool = True
+    evap_onset: float = 0.6
+    evap_recoil_beta: float = 0.18
+
+    @classmethod
+    def legacy(cls, **kwargs):
+        """0.15 defaults for reproducible comparisons."""
+        return cls(evaporation=False, **kwargs)
+
 
 @njit(cache=True)
 def _T_of_H(H, rho, cp_s, cp_l, Ts, Tl, L):
@@ -103,31 +113,35 @@ def _H_of_T(T, rho, cp_s, cp_l, Ts, Tl, L):
 @njit(cache=True, parallel=True)
 def _step(H, T, active, t_act, kcond, dH, Tpeak, t_hi, t_cool, mat, d, origin, t, dt,
           T_amb, h_conv, h_base, emis, H_dep,
-          torch, tangent, Q, ga, gb, gcf, gcr, gff, T_hi, T_lo, hist, hp):
+          torch, tangent, Q, ga, gb, gcf, gcr, gff, T_hi, T_lo, hist, hp, ceiling, ns, evap, ledger):
     """Advance one explicit step. Returns (newly activated voxels, heat lost J,
     source heat actually delivered J)."""
     nx, ny, nz = T.shape
     rho, cp_s, cp_l, Ts, Tl, L, k_s, k_l = mat[0], mat[1], mat[2], mat[3], mat[4], mat[5], mat[6], mat[7]
     dx, dy, dz = d[0], d[1], d[2]
+    onset, H_onset, boil, H_boil, Lv, M, beta, H_ambient = evap
+    # Skip permanently empty space above the last possible birth in each column.
     # 1. element birth
     new_i = np.zeros(nx, dtype=np.int64)
     lost_arr = np.zeros(nx)
     for i in prange(nx):
         cnt = 0
         for j in range(ny):
-            for k in range(nz):
+            for k in range(ns, ceiling[i, j]):
                 if active[i, j, k] == 0 and t_act[i, j, k] <= t:
                     active[i, j, k] = 1
                     H[i, j, k] = H_dep
                     T[i, j, k] = _T_of_H(H_dep, rho, cp_s, cp_l, Ts, Tl, L)
                     if k > 0 and active[i, j, k - 1]:
                         hist[5, i, j, k] = T[i, j, k - 1]
+                    if boil > 0:
+                        ledger[0, i, j, k] = max(0., H_dep - H_ambient)
                     cnt += 1
         new_i[i] = cnt
     # 2. conductivity
     for i in prange(nx):
         for j in range(ny):
-            for k in range(nz):
+            for k in range(ceiling[i, j]):
                 if active[i, j, k]:
                     Tc = T[i, j, k]
                     fl = 0.0 if Tc <= Ts else (1.0 if Tc >= Tl else (Tc - Ts) / (Tl - Ts))
@@ -165,7 +179,7 @@ def _step(H, T, active, t_act, kcond, dH, Tpeak, t_hi, t_cool, mat, d, origin, t
     for i in prange(nx):
         lost_i = 0.0
         for j in range(ny):
-            for k in range(nz):
+            for k in range(ceiling[i, j]):
                 if active[i, j, k] == 0:
                     continue
                 Tc = T[i, j, k]
@@ -215,16 +229,39 @@ def _step(H, T, active, t_act, kcond, dH, Tpeak, t_hi, t_cool, mat, d, origin, t
                 if i0 <= i < i1 and j0 <= j < j1 and k0 <= k < k1:
                     s += qscale * dH[i, j, k]
                 H[i, j, k] += dt * s
+                if boil > 0:
+                    if s > 0 and k >= ns:
+                        ledger[0, i, j, k] += dt * s
+                    if Tc > onset:
+                        # Exposed area per unit volume, excluding fixture contact.
+                        area = ((2 - int(i > 0 and active[i-1,j,k] != 0)
+                                   - int(i+1 < nx and active[i+1,j,k] != 0)) / dx
+                              + (2 - int(j > 0 and active[i,j-1,k] != 0)
+                                   - int(j+1 < ny and active[i,j+1,k] != 0)) / dy
+                              + (int(k > 0 and not active[i,j,k-1])
+                                 + int(k+1 == nz or not active[i,j,k+1])) / dz)
+                        if area > 0:
+                            q = evaporation_flux(min(Tc, boil), boil, Lv, M, beta)
+                            loss = min(dt * area * q, max(0., H[i,j,k] - H_onset))
+                            ledger[1,i,j,k] += loss
+                            H[i,j,k] -= loss
+                    if H[i,j,k] >= H_boil:
+                        ledger[2,i,j,k] += H[i,j,k] - H_boil
+                        ledger[3,i,j,k] += dt
+                        ledger[4,i,j,k] += 1
+                        H[i,j,k] = H_boil
         lost_arr[i] = lost_i
     # 5. temperature and history
     T_crit, T_arm, T_w = hp[0], hp[1], hp[2]
     tn = t + dt
     for i in prange(nx):
         for j in range(ny):
-            for k in range(nz):
+            for k in range(ceiling[i, j]):
                 if active[i, j, k]:
                     To = T[i, j, k]
                     Tn = _T_of_H(H[i, j, k], rho, cp_s, cp_l, Ts, Tl, L)
+                    if boil > 0 and Tn > boil:
+                        Tn = boil
                     T[i, j, k] = Tn
                     if Tn > Tpeak[i, j, k]:
                         Tpeak[i, j, k] = Tn
@@ -315,6 +352,16 @@ class ThermalModel:
         self.hist[2][:, :, : self.nsub] = cfg.T_substrate
         self.T_critical = cfg.T_critical or 0.67 * material.T_solidus
         self._hp = np.array([self.T_critical, 0.75 * material.T_solidus, cfg.solidification_window, 0.0, 0.0])
+        self._ceiling = self.nz - np.argmax((self.t_act < NEVER)[:, :, ::-1], axis=2)
+        if not (0 < cfg.evap_onset < 1 and 0 <= cfg.evap_recoil_beta <= 1):
+            raise ValueError("evap_onset must be in (0,1), evap_recoil_beta in [0,1]")
+        Tb = material.T_boil
+        onset = cfg.evap_onset * Tb
+        self._evap = np.array([onset, self._Hfun(onset), Tb if cfg.evaporation else 0.,
+                               self._Hfun(Tb), material.latent_vapor, material.molar_mass,
+                               cfg.evap_recoil_beta, self._Hfun(cfg.T_ambient)])
+        self._ledger = np.zeros((5,) + (shp if cfg.evaporation else (1,1,1)))
+        self.energy_evaporated_J = self.energy_capped_J = 0.
         self._dH = np.zeros(shp)
         self.T_dep = material.T_liquidus + cfg.deposit_superheat
         self.H_dep = self._Hfun(self.T_dep)
@@ -471,7 +518,8 @@ class ThermalModel:
                                 self.t, dt, cfg.T_ambient, cfg.h_conv, cfg.h_base,
                                 self.mat.emissivity, self.H_dep, p, tang, Q, g["a"], g["b"],
                                 g["cf"], g["cr"], g["ff"], cfg.cooling_window[0],
-                                cfg.cooling_window[1], self.hist, self._hp)
+                                cfg.cooling_window[1], self.hist, self._hp, self._ceiling,
+                                self.nsub, self._evap, self._ledger)
             self._debt += n_new * self._dh_dep
             self.energy_in += pay + delivered
             self.energy_lost += lost
@@ -488,6 +536,12 @@ class ThermalModel:
                 ts = snaps.pop(0)
                 if snapshot_cb is not None:
                     snapshot_cb(self, ts)
+        # Cumulative across repeated run() calls. Keep the original reduction
+        # order for convection and radiation in legacy mode.
+        if cfg.evaporation:
+            self.energy_lost -= self.energy_evaporated_J + self.energy_capped_J
+            self.energy_evaporated_J, self.energy_capped_J = self._ledger[1:3].sum(axis=(1,2,3)) * np.prod(self.d)
+            self.energy_lost += self.energy_evaporated_J + self.energy_capped_J
         self._check_after_run()
         return self
 
@@ -499,7 +553,12 @@ class ThermalModel:
         if n == 0:
             return
         hot = int((self.Tpeak[part] >= self.mat.T_boil).sum())
-        if hot:
+        if self.cfg.evaporation:
+            self.warnings = [w for w in self.warnings if not w.startswith("Evaporation")]
+            if self.energy_evaporated_J + self.energy_capped_J > .02 * self.energy_in:
+                self.warnings.append("Evaporation and cap exceed 2% of net arc energy. The source may be "
+                                     "under-resolved. Use finer voxels or raise min_source_cells.")
+        elif hot:
             msg = (f"{hot} part voxels ({100 * hot / n:.2f} %) reached the boiling point "
                    f"(peak {float(self.Tpeak[part].max()) - 273.15:.0f} C).")
             if hot / n > 0.005:
@@ -559,6 +618,7 @@ class ThermalModel:
             total_interpass_wait=self.t_shift,
             cooling_time_median=float(np.median(tc)) if tc.size else float("nan"),
             cooling_window=list(self.cfg.cooling_window),
+            energy_evaporated_J=float(self.energy_evaporated_J), energy_capped_J=float(self.energy_capped_J),
             energy_in=self.energy_in, energy_lost=self.energy_lost,
             final_max_temperature=float(np.where(self.active.astype(bool), self.T, 0).max()),
             cells_above_boiling=int((self.Tpeak[part] >= self.mat.T_boil).sum()),
@@ -583,7 +643,12 @@ class ThermalModel:
         w = self.cfg.solidification_window
         with np.errstate(divide="ignore", invalid="ignore"):
             rate = np.where(h[4] > 0, w / h[4], np.nan)
-        return dict(born=part, layer=self.layer_of[:, :, ns:], peak_temperature=np.where(part, self.Tpeak[:, :, ns:], np.nan),
+        extra = {}
+        if self.cfg.evaporation:
+            heat, flux, cap, duration, steps = self._ledger[:, :, :, ns:]
+            extra.update(time_at_cap=duration.copy(), cap_steps=steps.copy(),
+                         evaporation_fraction=(flux + cap) / np.maximum(heat, 1.e-30))
+        return dict(**extra, born=part, layer=self.layer_of[:, :, ns:], peak_temperature=np.where(part, self.Tpeak[:, :, ns:], np.nan),
                     time_liquid=h[0].copy(), time_above_critical=h[1].copy(), reheat_peak=h[2].copy(),
                     solidification_time=h[4].copy(), cooling_rate=rate, landing_temperature=h[5].copy(),
                     t_act=self.t_act[:, :, ns:].copy(), plate_reheat_peak=self.hist[2][:, :, ns - 1].copy(),

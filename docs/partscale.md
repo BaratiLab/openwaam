@@ -52,3 +52,11 @@ The model is linear elastic, so stresses while clamped can exceed yield.
 ## Interpass temperature control
 
 Set `ThermalConfig(interpass_temperature=...)` (kelvin) and the torch waits before every layer until the point where the arc will strike has cooled to that value. `model.waits` holds the wait per layer, `model.t_shift` their sum; `model.t` is then wall-clock time and `model.t - model.t_shift` is time along the trajectory.
+
+### Evaporation in 0.16
+
+Exposed faces lose Langmuir heat above 0.6 times the absolute boiling temperature.
+The one-atmosphere cap removes the remaining excess enthalpy. Both
+`energy_evaporated_J` and `energy_capped_J` are included in `energy_lost`.
+Check source resolution if their sum exceeds 2% of net input. Set
+`evaporation=False` for adiabatic conduction verification.
