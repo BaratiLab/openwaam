@@ -40,6 +40,7 @@ class DefectCriteria:
     time_critical: tuple = (30.0, 120.0)        # s
     T_critical: float | None = None             # K, passed to the thermal model
     weights: tuple = (1.0, 1.0, 1.0, 1.0, 1.0)  # order of INDICATORS
+    occupancy_min: float = 0.5
     fusion_at: str = "interface"                # where the reheat is judged for lack of fusion:
     #   "interface" (0.13): on the face shared with the later neighbour, interpolated between this voxel's reheat
     #   peak and the neighbour's peak, which is where fusion happens and does not depend on the voxel size;
@@ -87,12 +88,36 @@ class DefectReport:
         return {k: dict(fraction=self.fraction[k], mean=self.mean[k]) for k in INDICATORS}
 
 
+def _resolved(fields):
+    """Require four cells across a track or adjoining tracks in the same layer."""
+    born = fields["born"]
+    if "bead_width" not in fields or fields["bead_width"] >= 4 * fields["d"][0]:
+        return born
+    normal = fields["bead_direction"][born][:, ::-1] * [-1., 1.]
+    indices = np.array(np.nonzero(born))
+    span = np.ones(normal.shape[0], dtype=int)
+    for sign in (-1, 1):
+        contiguous = np.ones_like(span, dtype=bool)
+        for j in range(1, 4):
+            xy = indices[:2] + np.rint(sign * j * normal.T).astype(int)
+            valid = ((xy >= 0) & (xy < np.array(born.shape[:2])[:, None])).all(axis=0)
+            xy[:, ~valid] = 0
+            contiguous &= valid & born[xy[0], xy[1], indices[2]]
+            span += contiguous
+    result = np.zeros_like(born)
+    result[born] = span >= 4
+    return result
+
+
 def assess(fields: dict, criteria: DefectCriteria | None = None, same_bead_gap: float = 5.0,
            include_surface: bool = False, map_criteria=None) -> DefectReport:
     """Turn ``ThermalModel.fields()`` into risk maps and a score."""
     c = criteria or DefectCriteria()
     born = fields["born"]
-    ta = np.where(born, fields["t_act"], np.inf)
+    eligible = _resolved(fields)
+    if "phi" in fields:
+        eligible = eligible & (fields["phi"] >= c.occupancy_min)
+    ta = np.where(eligible, fields["t_act"], np.inf)
     Ts, Tb = float(fields["T_solidus"]), float(fields["T_boil"])
     # welded onto: a neighbour above or beside that arrived later than the same bead would
     if c.fusion_at not in ("interface", "centre"):
@@ -131,11 +156,13 @@ def assess(fields: dict, criteria: DefectCriteria | None = None, same_bead_gap: 
     n = max(int(born.sum()), 1)
     frac, mean = {}, {}
     for k in INDICATORS:
-        r = np.where(born, np.nan_to_num(risk[k]), np.nan)
+        mask = eligible if k == "lack_of_fusion" else born
+        r = np.where(mask, np.nan_to_num(risk[k]), np.nan)
         risk[k] = r
-        frac[k] = float((r[born] > 0.5).sum() / n)
-        mean[k] = float(r[born].mean()) if born.any() else 0.0
-    score = float(sum(w * frac[k] for w, k in zip(c.weights, INDICATORS)))
+        frac[k] = float((r[mask] > 0.5).mean()) if mask.any() else None
+        mean[k] = float(r[mask].mean()) if mask.any() else None
+    score = (float(sum(w * frac[k] for w, k in zip(c.weights, INDICATORS)))
+             if None not in frac.values() else None)
     return DefectReport(risk, frac, mean, score, c)
 
 
@@ -250,7 +277,13 @@ class DefectMap:
         for name, codes in (("lack_of_fusion", (1, 3)), ("porosity", (2, 3))):
             reg = [r for r in self.regions if r["type"] == name]
             cnt = int(np.isin(self.kind, codes).sum())
-            out[name] = dict(voxels=cnt, fraction=cnt / n, volume_mm3=cnt * vox, regions=len(reg),
+            denom = int(np.isfinite(self.lof).sum()) if name == "lack_of_fusion" else n
+            if not denom:
+                out[name] = dict(voxels=None, fraction=None, volume_mm3=None, regions=None,
+                                 largest_region_mm3=None, status="not resolved",
+                                 required_voxel_mm=250 * float(self.fields.get("bead_width", 0)))
+                continue
+            out[name] = dict(voxels=cnt, evaluated_voxels=denom, fraction=cnt / denom, volume_mm3=cnt * vox, regions=len(reg),
                              largest_region_mm3=max((r["volume_mm3"] for r in reg), default=0.0))
         out["part_voxels"] = int(born.sum())
         out["voxel_mm"] = [float(v * 1e3) for v in self.fields["d"]]
@@ -310,7 +343,7 @@ class DefectMap:
         a.legend(handles=[Patch(fc="#D9DCE1", ec="0.5", label="no indication"), Patch(fc="#F2681F", label="possible lack of fusion"),
                           Patch(fc="#1F6FF2", label="possible porosity"), Patch(fc="#7A2FB5", label="both")],
                  loc="upper left", fontsize=8, frameon=False)
-        txt = [f"lack of fusion: {100*s['lack_of_fusion']['fraction']:.2f} % of the part, {s['lack_of_fusion']['regions']} regions",
+        txt = ["lack of fusion: not resolved" if s["lack_of_fusion"]["fraction"] is None else f"lack of fusion: {100*s['lack_of_fusion']['fraction']:.2f} % of the part, {s['lack_of_fusion']['regions']} regions",
                f"porosity: {100*s['porosity']['fraction']:.2f} % of the part, {s['porosity']['regions']} regions", "", "largest regions:"]
         for r in self.regions[:6]:
             c = r["centroid_mm"]
@@ -357,7 +390,11 @@ def defect_map(fields: dict, criteria: DefectCriteria | None = None, map_criteri
     rate = fields["cooling_rate"]
     gas = (np.zeros(born.shape) if mc.gas_entrapment is None
            else np.where(np.isnan(rate), 0.0, _ramp(rate, *mc.gas_entrapment)))
-    lof = np.maximum(lof_bead, lof_plate)
+    # Plate fusion retains its separate face test, independent of occupancy.
+    valid = np.isfinite(rep.risk["lack_of_fusion"])
+    if "plate_reheat_peak" in fields and born.shape[2]:
+        valid[:, :, 0] = _resolved(fields)[:, :, 0]
+    lof = np.where(valid, np.maximum(lof_bead, lof_plate), np.nan)
     por = np.maximum(vap, gas)
     is_lof = born & (lof >= mc.lack_of_fusion_risk)
     is_por = born & (por >= mc.porosity_risk)

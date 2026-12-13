@@ -30,7 +30,7 @@ class SpecError(ValueError):
 def _number(form, name, default, lo, hi, unit):
     raw = form.get(name, None)
     if raw is None or str(raw).strip() == "":
-        return float(default)
+        return None if default is None else float(default)
     try:
         v = float(raw)
     except (TypeError, ValueError):

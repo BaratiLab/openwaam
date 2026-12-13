@@ -2,3 +2,4 @@
 
 * Default exposed-face evaporation and boiling cap. Both losses enter the energy balance.
 * Mode-based efficiency, measured electrical power and material provenance.
+* Refine z by default, check bead occupancy and withhold unresolved fusion.

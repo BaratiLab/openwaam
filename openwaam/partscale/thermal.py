@@ -78,6 +78,8 @@ class ThermalConfig:
     interpass_max_wait: float = 3600.0    # give up waiting after this long, s
     probes: dict = field(default_factory=dict)  # name -> (x, y, z) in part coordinates
 
+    auto_z_refine: bool = True
+    occupancy: bool = True
     evaporation: bool = True
     evap_onset: float = 0.6
     evap_recoil_beta: float = 0.18
@@ -85,7 +87,7 @@ class ThermalConfig:
     @classmethod
     def legacy(cls, **kwargs):
         """0.15 defaults for reproducible comparisons."""
-        return cls(evaporation=False, **kwargs)
+        return cls(evaporation=False, auto_z_refine=False, occupancy=False, **kwargs)
 
 
 @njit(cache=True)
@@ -304,6 +306,13 @@ class ThermalModel:
         self.bead_width, self.layer_height = bead_width, layer_height
         dx = dy = cfg.voxel
         dz = cfg.voxel_z or layer_height / max(1, round(layer_height / cfg.voxel))
+        self.warnings = []
+        if cfg.auto_z_refine and cfg.deposit and cfg.voxel_z is None and dz > layer_height / 2:
+            old = dz
+            dz = layer_height / 2
+            work = old / dz * (2 / dx**2 + 1 / dz**2) / (2 / dx**2 + 1 / old**2)
+            self.warnings.append(f"Vertical refinement to {dz*1e3:g} mm, about {work:.1f}x cell updates. "
+                                 "Set voxel_z explicitly to fix the spacing.")
         self.d = np.array([dx, dy, dz])
 
         arc = trajectory.arc[:-1]
@@ -334,8 +343,12 @@ class ThermalModel:
         self.t_act[:, :, : self.nsub] = -NEVER
         self.layer_of = np.full(shp, -1, dtype=np.int32)
         self._dir = np.zeros(shp + (2,), dtype=np.float32)      # in-plane direction of the bead that laid each voxel
+        self._distance = np.full(shp, np.inf, dtype=np.float32) if cfg.occupancy else None
         if cfg.deposit:
             self._activation_schedule()
+            if cfg.occupancy and bead_width < 4 * dx:
+                self.warnings.append(f"Lack of fusion not resolved for single tracks. "
+                                     f"Use voxel <= {1e3 * bead_width / 4:.3g} mm.")
         if cfg.pool_conductivity_factor != 1.0:
             material = material.with_(k_liquid=material.k_liquid * cfg.pool_conductivity_factor)
             self.mat = material
@@ -367,7 +380,6 @@ class ThermalModel:
         self.H_dep = self._Hfun(self.T_dep)
         self._dh_dep = (self.H_dep - self._Hfun(cfg.T_ambient)) * float(np.prod(self.d))
 
-        self.warnings = []          # what looked off; the run goes on, the caller reports these
         m_cells = cfg.min_source_cells or 0.0
         a = cfg.goldak_a or max(0.6 * bead_width, m_cells * dx)
         b = cfg.goldak_b or max(1.5 * layer_height, 2 * dz, m_cells * dz)
@@ -438,6 +450,9 @@ class ThermalModel:
             L2 = ab @ ab
             s = np.clip(((X - a[0]) * ab[0] + (Y - a[1]) * ab[1]) / L2, 0, 1) if L2 > 0 else np.zeros_like(X)
             dist = np.hypot(X - (a[0] + s * ab[0]), Y - (a[1] + s * ab[1]))
+            if self._distance is not None:
+                near = self._distance[i0:i1, j0:j1, k0:k1]
+                np.minimum(near, dist[:, :, None], out=near)
             tt = np.where(dist <= hw, ta + s * (tb - ta), NEVER)
             blk = self.t_act[i0:i1, j0:j1, k0:k1]
             new = tt[:, :, None] < blk
@@ -626,6 +641,23 @@ class ThermalModel:
             cells_above_boiling=int((self.Tpeak[part] >= self.mat.T_boil).sum()),
         )
 
+    def _occupancy(self, born):
+        """4 by 4 midpoint quadrature in the transverse and vertical directions."""
+        from ..robot.bead import BeadModel
+        dx, _, dz = self.d
+        bead = BeadModel(self.bead_width, self.layer_height)
+        phi = np.zeros_like(born, dtype=np.float32)
+        y = self._distance[:, :, self.nsub:][born]
+        z = self.centres(2)[self.nsub:][np.nonzero(born)[2]]
+        offsets = (np.arange(4) + .5) / 4
+        fill = np.zeros_like(y)
+        for u in offsets:
+            height = bead.profile(y + dx * (u - .5))
+            for v in offsets:
+                fill += ((z + dz * (v - .5)) % self.layer_height < height)
+        phi[born] = fill / 16
+        return phi
+
     def fields(self):
         """Thermal-history maps on the voxels of the part (plate excluded), as a dict of arrays.
 
@@ -646,6 +678,9 @@ class ThermalModel:
         with np.errstate(divide="ignore", invalid="ignore"):
             rate = np.where(h[4] > 0, w / h[4], np.nan)
         extra = {}
+        if self.cfg.occupancy:
+            extra.update(phi=self._occupancy(part), bead_width=self.bead_width,
+                         bead_direction=self._dir[:, :, ns:].copy())
         if self.cfg.evaporation:
             heat, flux, cap, duration, steps = self._ledger[:, :, :, ns:]
             extra.update(time_at_cap=duration.copy(), cap_steps=steps.copy(),

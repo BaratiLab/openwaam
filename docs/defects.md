@@ -118,3 +118,15 @@ The peak temperatures are high in absolute terms because the model has no
 evaporative cooling and represents pool convection only by a tripled liquid
 conductivity. The difference between the alloys is the result; the absolute
 values are not.
+
+### 0.16 resolution and boiling
+
+The default grid has at least two cells per deposited layer. Set `voxel_z`
+to pin it. Bead interfaces require half occupancy on both sides using a
+parabolic section and 16 samples. Thin single tracks require four cells
+across. An unavailable fraction is null. The reported denominator counts
+evaluated voxels, including the separately judged plate contact.
+The new uncalibrated vapour screen requires more than one capped step.
+It uses the smaller ramp of cumulative cap duration (0.02–0.2 s) and
+evaporation plus cap energy divided by birth and positive net heating
+(2–20%). Old fields retain the peak test.
