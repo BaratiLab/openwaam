@@ -1,0 +1,4 @@
+description: Lower feed transfer, published 1.2 mm steel constants from holscher_ctwd.py
+overrides:
+  process.melting_a: 0.00031  # Quintino & Allum 1984 arc melting
+  process.melting_b: 6.71e-05  # Quintino & Allum 1984 resistance term
